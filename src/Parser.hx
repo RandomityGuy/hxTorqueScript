@@ -509,14 +509,20 @@ class Parser {
 			consumeSynchronize(TokenType.RParen, "Expected ')' after iteration in for loop");
 
 			var body = [];
+			var islist = false;
 			if (match([TokenType.LBracket])) {
 				advance();
 				body = statementList();
 				consumeSynchronize(TokenType.RBracket, "Expected '}' after for loop body");
+				islist = true;
 			} else
 				body = [stmt()];
 
-			return new LoopStmt(forLine, condExpr, initExpr, iterExpr, body);
+			var loopstmt = new LoopStmt(forLine, condExpr, initExpr, iterExpr, body);
+			loopstmt.isForLoop = true;
+			loopstmt.isStatementList = islist;
+
+			return loopstmt;
 		} else {
 			return null;
 		}
@@ -531,14 +537,19 @@ class Parser {
 			consumeSynchronize(TokenType.RParen, "Expected ')' after condition in while loop");
 
 			var body = [];
+			var islist = false;
 			if (match([TokenType.LBracket])) {
 				advance();
 				body = statementList();
 				consumeSynchronize(TokenType.RBracket, "Expected '}' after for loop body");
+				islist = true;
 			} else
 				body = [stmt()];
 
-			return new LoopStmt(whileLine, condExpr, null, null, body);
+			var loopstmt = new LoopStmt(whileLine, condExpr, null, null, body);
+			loopstmt.isStatementList = islist;
+
+			return loopstmt;
 		} else {
 			return null;
 		}
@@ -552,10 +563,14 @@ class Parser {
 			var condExpr = expression();
 			consumeSynchronize(TokenType.RParen, "Expected ')' after condition in if statement");
 
+			var bodylist = false;
+			var elselist = false;
+
 			var body = [];
 			if (match([TokenType.LBracket])) {
 				advance();
 				body = statementList();
+				bodylist = true;
 				consumeSynchronize(TokenType.RBracket, "Expected '}' after if statement body");
 			} else
 				body = [stmt()];
@@ -568,6 +583,7 @@ class Parser {
 					elseBody = statementList();
 					if (elseBody.length == 0)
 						elseBody = null;
+					elselist = true;
 					consumeSynchronize(TokenType.RBracket, "Expected '}' after else statement body");
 				} else
 					elseBody = [stmt()];
@@ -592,6 +608,7 @@ class Parser {
 		var expr = expression();
 		if (expr != null) {
 			if (match([TokenType.Dot])) {
+				trace("HERE!!!");
 				advance();
 				var labelAccess = consume(TokenType.Label, "Expected label after expression");
 				var arrAccess:Expr = null;
@@ -785,7 +802,7 @@ class Parser {
 			var classNameExpr:Expr = null;
 			if (match([TokenType.LParen])) {
 				advance();
-				classNameExpr = expression();
+				classNameExpr = new ParenthesisExpr(expression());
 				consumeSynchronize(TokenType.RParen, "Expected ')' after class name");
 			} else
 				classNameExpr = new ConstantExpr(consume(TokenType.Label, "Expected class name"));
@@ -1202,7 +1219,7 @@ class Parser {
 					if (rhs2 == null)
 						throw new SyntaxError("Expected rhs after bitwise operator", tokens[current - 1]);
 
-					rhs = op.type != TokenType.Modulus ? new FloatBinaryExpr(rhs, rhs2, op2) : new IntBinaryExpr(rhs, rhs2, op2);
+					rhs = op2.type != TokenType.Modulus ? new FloatBinaryExpr(rhs, rhs2, op2) : new IntBinaryExpr(rhs, rhs2, op2);
 				}
 
 				if (lhsAssign) {

@@ -57,6 +57,7 @@ class Main {
 
 				var isDisassemble = false;
 				var isTranspile = false;
+				var isParse = false;
 				if (args.length > 1) {
 					if (args[1] == "-d") {
 						isDisassemble = true;
@@ -64,6 +65,10 @@ class Main {
 
 					if (args[1] == "-r") {
 						isRun = true;
+					}
+
+					if (args[1] == "-p") {
+						isParse = true;
 					}
 
 					if (args[1] == "-js") {
@@ -100,6 +105,8 @@ class Main {
 						transpileDirectory(path);
 					else if (isDisassemble)
 						disasmDirectory(path);
+					else if (isParse)
+						parseDirectory(path);
 					else if (!isRun)
 						execDirectory(path, oLevel);
 				} else {
@@ -201,16 +208,21 @@ class Main {
 			} else {
 				if (Path.extension(file) == 'cs' || Path.extension(file) == 'gui') {
 					var f = File.getContent(path + '/' + file);
-					try {
-						var scanner = new Scanner(f);
-						var toks = scanner.scanTokens();
-						var parser = new Parser(toks);
-						var exprs = parser.parse();
-						successFiles++;
-					} catch (e) {
-						trace('Failed parsing ${file}');
-						failedFiles++;
+					// try {
+					var scanner = new Scanner(f);
+					var toks = scanner.scanTokens();
+					var parser = new Parser(toks);
+					var exprs = parser.parse();
+					var outbuf = new StringBuf();
+					for (expr in exprs) {
+						outbuf.add(expr.print(0, true));
 					}
+					File.saveContent(path + '/' + file + '.parsed.cs', outbuf.toString());
+					successFiles++;
+					// } catch (e) {
+					// trace('Failed parsing ${file}');
+					// failedFiles++;
+					// }
 				}
 			}
 		}

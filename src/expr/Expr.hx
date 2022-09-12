@@ -27,6 +27,20 @@ class Stmt {
 		this.lineNo = lineNo;
 	}
 
+	public function print(indent:Int, isStmt:Bool):String {
+		throw new Exception("print not implemented");
+	}
+
+	function printIndent(indent:Int) {
+		var i = 0;
+		var out = new StringBuf();
+		while (i < indent) {
+			out.add("    ");
+			i++;
+		}
+		return out.toString();
+	}
+
 	function precompileStmt(compiler:Compiler, loopCount:Int) {
 		return 0;
 	}
@@ -81,12 +95,24 @@ class Stmt {
 			s.visitStmt(optimizerPass);
 		}
 	}
+
+	static function printBlock(stmt:Array<Stmt>, indent:Int) {
+		var sbuf = new StringBuf();
+		for (s in stmt) {
+			sbuf.add(s.print(indent, true));
+		}
+		return sbuf.toString();
+	}
 }
 
 @:publicFields
 class BreakStmt extends Stmt {
 	public function new(lineNo:Int) {
 		super(lineNo);
+	}
+
+	public override function print(indent:Int, isStmt:Bool) {
+		return printIndent(indent) + "break;\n";
 	}
 
 	public override function precompileStmt(compiler:Compiler, loopCount:Int):Int {
@@ -120,6 +146,10 @@ class ContinueStmt extends Stmt {
 		super(lineNo);
 	}
 
+	public override function print(indent:Int, isStmt:Bool) {
+		return printIndent(indent) + "continue;\n";
+	}
+
 	public override function precompileStmt(compiler:Compiler, loopCount:Int):Int {
 		// JMP
 		// <continuePoint>
@@ -149,6 +179,10 @@ class ContinueStmt extends Stmt {
 class Expr extends Stmt {
 	public function new(lineNo:Int) {
 		super(lineNo);
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		throw new Exception("print not implemented");
 	}
 
 	public override function precompileStmt(compiler:Compiler, loopCount:Int):Int {
@@ -230,6 +264,10 @@ class ParenthesisExpr extends Expr {
 		this.expr = expr;
 	}
 
+	public override function print(indent:Int, isStmt:Bool):String {
+		return (isStmt ? printIndent(indent) : "") + "(" + expr.print(indent, false) + ")" + ((isStmt) ? ";\n" : "");
+	}
+
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
 		var size = this.expr.precompile(compiler, typeReq);
 		return size;
@@ -258,6 +296,10 @@ class ReturnStmt extends Stmt {
 	public function new(lineNo:Int, expr:Null<Expr>) {
 		super(lineNo);
 		this.expr = expr;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		return printIndent(indent) + 'return${this.expr == null ? "" : (" " + this.expr.print(indent, false))};\n';
 	}
 
 	public override function precompileStmt(compiler:Compiler, loopCount:Int):Int {
@@ -300,11 +342,46 @@ class IfStmt extends Stmt {
 	var endifOffset:Int;
 	var elseOffset:Int;
 
+	var ifStmtList:Bool;
+	var elseStmtList:Bool;
+
 	public function new(lineNo:Int, condition:Expr, body:Array<Stmt>, elseBlock:Array<Stmt>) {
 		super(lineNo);
 		this.condition = condition;
 		this.body = body;
 		this.elseBlock = elseBlock;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		var ifPart = printIndent(indent) + 'if (${condition.print(indent, false)})';
+		if (ifStmtList) {
+			ifPart += " {\n";
+		} else {
+			ifPart += "\n";
+		}
+		var bodyPart = Stmt.printBlock(body, indent + 1) + ((body.length > 1) ? (printIndent(indent) + "}") : "");
+		if (elseBlock != null || elseStmtList) {
+			if (ifStmtList) {
+				bodyPart += " ";
+			}
+			bodyPart += printIndent(indent) + "else";
+			if (elseStmtList) {
+				bodyPart += " {\n";
+			} else {
+				bodyPart += "\n";
+			}
+
+			if (elseBlock != null) {
+				var elsePart = Stmt.printBlock(elseBlock, indent + 1) + ((elseBlock.length > 1) ? (printIndent(indent) + "}\n") : "");
+				bodyPart += elsePart;
+			}
+		} else {
+			if (elseStmtList) {
+				bodyPart += "\n";
+			}
+		}
+
+		return ifPart + bodyPart;
 	}
 
 	public override function precompileStmt(compiler:Compiler, loopCount:Int):Int {
@@ -379,6 +456,8 @@ class LoopStmt extends Stmt {
 	var loopBlockStartOffset:Int;
 	var continueOffset:Int;
 	var breakOffset:Int;
+	var isForLoop:Bool = false;
+	var isStatementList:Bool = false;
 
 	public function new(lineNo:Int, condition:Expr, init:Expr, end:Expr, body:Array<Stmt>) {
 		super(lineNo);
@@ -386,6 +465,34 @@ class LoopStmt extends Stmt {
 		this.init = init;
 		this.end = end;
 		this.body = body;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		if (isForLoop) {
+			var sbuf = new StringBuf();
+			sbuf.add(printIndent(indent));
+			sbuf.add('for (${init.print(indent, false)}; ${condition.print(indent, false)}; ${end.print(indent, false)})');
+			if (isStatementList) {
+				sbuf.add(" {\n");
+			} else {
+				sbuf.add("\n");
+			}
+			var bodyPart = Stmt.printBlock(body, indent + 1) + ((body.length > 1) ? (printIndent(indent) + "}\n") : "");
+			sbuf.add(bodyPart);
+			return sbuf.toString();
+		} else {
+			var sbuf = new StringBuf();
+			sbuf.add(printIndent(indent));
+			sbuf.add('while (${condition.print(indent, false)})');
+			if (isStatementList) {
+				sbuf.add(" {\n");
+			} else {
+				sbuf.add("\n");
+			}
+			var bodyPart = Stmt.printBlock(body, indent + 1) + ((body.length > 1) ? (printIndent(indent) + "}\n") : "");
+			sbuf.add(bodyPart);
+			return sbuf.toString();
+		}
 	}
 
 	public override function precompileStmt(compiler:Compiler, loopCount:Int):Int {
@@ -470,6 +577,10 @@ class BinaryExpr extends Expr {
 
 	var optimized:Bool = false;
 	var optimizedExpr:Expr;
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		return (isStmt ? printIndent(indent) : "") + '${left.print(indent, false)} ${op.lexeme} ${right.print(indent, false)}' + (isStmt ? ";\n" : "");
+	}
 }
 
 @:publicFields
@@ -557,10 +668,20 @@ class IntBinaryExpr extends BinaryExpr {
 		subType = ReqInt;
 
 		var opmap = [
-			TokenType.BitwiseXor => OpCode.Xor, TokenType.Modulus => OpCode.Mod, TokenType.BitwiseAnd => OpCode.BitAnd, TokenType.BitwiseOr => OpCode.BitOr,
-			TokenType.LessThan => OpCode.CmpLT, TokenType.LessThanEqual => OpCode.CmpLE, TokenType.GreaterThan => OpCode.CmpGT,
-			TokenType.GreaterThanEqual => OpCode.CmpGE, TokenType.Equal => OpCode.CmpEQ, TokenType.NotEqual => OpCode.CmpNE, TokenType.LogicalOr => OpCode.Or,
-			TokenType.LogicalAnd => OpCode.And, TokenType.RightBitShift => OpCode.Shr, TokenType.LeftBitShift => OpCode.Shl,
+			TokenType.BitwiseXor => OpCode.Xor,
+			TokenType.Modulus => OpCode.Mod,
+			TokenType.BitwiseAnd => OpCode.BitAnd,
+			TokenType.BitwiseOr => OpCode.BitOr,
+			TokenType.LessThan => OpCode.CmpLT,
+			TokenType.LessThanEqual => OpCode.CmpLE,
+			TokenType.GreaterThan => OpCode.CmpGT,
+			TokenType.GreaterThanEqual => OpCode.CmpGE,
+			TokenType.Equal => OpCode.CmpEQ,
+			TokenType.NotEqual => OpCode.CmpNE,
+			TokenType.LogicalOr => OpCode.Or,
+			TokenType.LogicalAnd => OpCode.And,
+			TokenType.RightBitShift => OpCode.Shr,
+			TokenType.LeftBitShift => OpCode.Shl,
 		];
 
 		var fltops = [
@@ -780,6 +901,10 @@ class CommaCatExpr extends BinaryExpr {
 		this.right = right;
 	}
 
+	public override function print(indent:Int, isStmt:Bool):String {
+		return '${left.print(indent, false)}, ${right.print(indent, false)}';
+	}
+
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
 		// <left>
 		// AdvanceStrComma
@@ -828,6 +953,12 @@ class ConditionalExpr extends Expr {
 		this.condition = condition;
 		this.trueExpr = trueExpr;
 		this.falseExpr = falseExpr;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		return (isStmt ? printIndent(indent) : "")
+			+ '${condition.print(indent, false)} ? ${trueExpr.print(indent, false)} : ${falseExpr.print(indent, false)}}'
+			+ (isStmt ? ';\n' : '');
 	}
 
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
@@ -893,6 +1024,10 @@ class IntUnaryExpr extends Expr {
 		this.op = op;
 	}
 
+	public override function print(indent:Int, isStmt:Bool):String {
+		return (isStmt ? printIndent(indent) : "") + '${op.lexeme}${expr.print(indent, false)}' + (isStmt ? ';\n' : '');
+	}
+
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
 		// <expr>
 		// Not | NotF | OnesComplement
@@ -954,6 +1089,10 @@ class FloatUnaryExpr extends Expr {
 		this.op = op;
 	}
 
+	public override function print(indent:Int, isStmt:Bool):String {
+		return (isStmt ? printIndent(indent) : "") + '${op.lexeme}${expr.print(indent, false)}' + (isStmt ? '\n;' : '');
+	}
+
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
 		// <expr>
 		// Neg
@@ -1009,6 +1148,14 @@ class VarExpr extends Expr {
 		this.name = name;
 		this.arrayIndex = arrayIndex;
 		this.type = type;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		var str = (isStmt ? printIndent(indent) : "") + '${type == Global ? "$" : "%"}${name.lexeme}';
+		if (arrayIndex != null) {
+			str += '[${arrayIndex.print(indent, false)}]';
+		}
+		return str + (isStmt ? ';\n' : '');
 	}
 
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
@@ -1084,6 +1231,10 @@ class IntExpr extends Expr {
 		this.value = value;
 	}
 
+	public override function print(indent:Int, isStmt:Bool):String {
+		return (isStmt ? printIndent(indent) : "") + '${value}' + (isStmt ? ';\n' : '');
+	}
+
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
 		// LoadImmedUint | LoadImmedStr | LoadImmedFlt
 		// index
@@ -1134,6 +1285,10 @@ class FloatExpr extends Expr {
 	public function new(lineNo:Int, value:Float) {
 		super(lineNo);
 		this.value = value;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		return (isStmt ? printIndent(indent) : "") + '${value}' + (isStmt ? ';\n' : '');
 	}
 
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
@@ -1189,6 +1344,12 @@ class StringConstExpr extends Expr {
 		super(lineNo);
 		this.value = value;
 		this.tag = tag;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		if (tag)
+			return (isStmt ? printIndent(indent) : "") + '\'${value}\'' + (isStmt ? ';\n' : '');
+		return (isStmt ? printIndent(indent) : "") + '"${value}"' + (isStmt ? ';\n' : '');
 	}
 
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
@@ -1249,6 +1410,10 @@ class ConstantExpr extends Expr {
 		this.name = name;
 	}
 
+	public override function print(indent:Int, isStmt:Bool):String {
+		return (isStmt ? printIndent(indent) : "") + '${name.lexeme}' + (isStmt ? ';\n' : '');
+	}
+
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
 		// LoadImmedUint | LoadImmedIdent | LoadImmedFlt
 		// data
@@ -1307,6 +1472,10 @@ class AssignExpr extends Expr {
 		super(varExpr.lineNo);
 		this.varExpr = varExpr;
 		this.expr = expr;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		return (isStmt ? printIndent(indent) : "") + '${varExpr.print(indent, false)} = ${expr.print(indent, false)}' + (isStmt ? ';\n' : '');
 	}
 
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
@@ -1462,6 +1631,13 @@ class AssignOpExpr extends Expr {
 		this.op = op;
 	}
 
+	public override function print(indent:Int, isStmt:Bool):String {
+		if (this.op.type == PlusPlus || this.op.type == MinusMinus) {
+			return (isStmt ? printIndent(indent) : "") + '${varExpr.print(indent, false)}${this.op.lexeme}' + (isStmt ? ';\n' : '');
+		}
+		return (isStmt ? printIndent(indent) : "") + '${varExpr.print(indent, false)} ${this.op.lexeme}= ${expr.print(indent, false)}' + (isStmt ? ';\n' : '');
+	}
+
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
 		// Verified to be correct
 		this.getAssignOpTypeOp();
@@ -1538,6 +1714,44 @@ class FuncCallExpr extends Expr {
 		this.callType = callType;
 	}
 
+	public override function print(indent:Int, isStmt:Bool):String {
+		if (callType == FunctionCall) {
+			var str:String = (isStmt ? printIndent(indent) : "");
+			if (namespace != null)
+				str += namespace.lexeme + "::";
+			str += name.lexeme + "(";
+			for (i in 0...args.length) {
+				if (i > 0)
+					str += ", ";
+				str += args[i].print(indent, false);
+			}
+			str += ")";
+			return str + (isStmt ? ';\n' : '');
+		} else if (callType == MethodCall) {
+			var str:String = (isStmt ? printIndent(indent) : "");
+			str += args[0].print(indent, false);
+			str += "." + name.lexeme + "(";
+			for (i in 1...args.length) {
+				if (i > 1)
+					str += ", ";
+				str += args[i].print(indent, false);
+			}
+			str += ")";
+			return str + (isStmt ? ';\n' : '');
+		} else {
+			var str:String = (isStmt ? printIndent(indent) : "");
+			str += "Parent::";
+			str += name.lexeme + "(";
+			for (i in 0...args.length) {
+				if (i > 0)
+					str += ", ";
+				str += args[i].print(indent, false);
+			}
+			str += ")";
+			return str + (isStmt ? ';\n' : '');
+		}
+	}
+
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
 		// Verified to be correct
 		var size = 0;
@@ -1598,6 +1812,13 @@ class SlotAccessExpr extends Expr {
 		this.objectExpr = objectExpr;
 		this.arrayExpr = arrayExpr;
 		this.slotName = slotName;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		var str:String = (isStmt ? printIndent(indent) : "") + objectExpr.print(indent, false) + "." + slotName.lexeme;
+		if (arrayExpr != null)
+			str += "[" + arrayExpr.print(indent, false) + "]";
+		return str + (isStmt ? ';\n' : '');
 	}
 
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
@@ -1686,6 +1907,13 @@ class SlotAssignExpr extends Expr {
 		this.arrayExpr = arrayExpr;
 		this.slotName = slotName;
 		this.expr = expr;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		var str:String = (isStmt ? printIndent(indent) : "") + (objectExpr != null ? objectExpr.print(indent, false) + "." : "") + slotName.lexeme;
+		if (arrayExpr != null)
+			str += "[" + arrayExpr.print(indent, false) + "]";
+		return str + " = " + expr.print(indent, false) + (isStmt ? ';\n' : '');
 	}
 
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
@@ -1830,6 +2058,18 @@ class SlotAssignOpExpr extends Expr {
 		this.op = op;
 	}
 
+	public override function print(indent:Int, isStmt:Bool):String {
+		var str:String = (isStmt ? printIndent(indent) : "") + objectExpr.print(indent, false) + "." + slotName.lexeme;
+		if (arrayExpr != null)
+			str += "[" + arrayExpr.print(indent, false) + "]";
+
+		if (this.op.type == PlusPlus || this.op.type == MinusMinus) {
+			return str + '${op.lexeme}' + (isStmt ? ";\n" : "");
+		}
+
+		return str + ' ${op.lexeme}= ' + expr.print(indent, false) + (isStmt ? ";\n" : "");
+	}
+
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
 		getAssignOpTypeOp();
 
@@ -1907,6 +2147,42 @@ class ObjectDeclExpr extends Expr {
 		this.slotDecls = slotDecls;
 		this.subObjects = subObjects;
 		this.structDecl = structDecl;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		var objStr = (isStmt ? printIndent(indent) : "") + (structDecl ? "datablock " : "new ");
+		objStr += className.print(indent, false) + "(";
+		if (objectNameExpr != null)
+			objStr += objectNameExpr.print(indent, false);
+
+		if (parentObject != null) {
+			objStr += " : " + parentObject.lexeme;
+		}
+
+		if (args.length > 0) {
+			objStr += ",";
+			for (i in 0...args.length) {
+				objStr += args[i].print(indent, false);
+				if (i < args.length - 1)
+					objStr += ",";
+			}
+		}
+
+		objStr += ")";
+		if (slotDecls.length != 0 || subObjects.length != 0) {
+			objStr += " {\n";
+		}
+		for (i in 0...slotDecls.length) {
+			objStr += slotDecls[i].print(indent + 1, true);
+		}
+
+		for (i in 0...subObjects.length) {
+			objStr += subObjects[i].print(indent + 1, true);
+		}
+		if (slotDecls.length != 0 || subObjects.length != 0) {
+			objStr += printIndent(indent) + "}\n";
+		}
+		return objStr + (isStmt ? ";\n" : "");
 	}
 
 	public function precompileSubObject(compiler:Compiler, typeReq:TypeReq):Int {
@@ -2014,6 +2290,24 @@ class FunctionDeclStmt extends Stmt {
 		this.args = args;
 		this.stmts = stmts;
 		this.namespace = namespace;
+	}
+
+	public override function print(indent:Int, isStmt:Bool):String {
+		var fnBegin = printIndent(indent) + "function ";
+		if (namespace != null)
+			fnBegin += namespace.lexeme + "::";
+		fnBegin += functionName.lexeme + "(";
+		for (i in 0...args.length) {
+			if (i > 0)
+				fnBegin += ", ";
+			fnBegin += args[i].print(indent, false);
+		}
+
+		fnBegin += ") {\n";
+		fnBegin += Stmt.printBlock(stmts, indent + 1);
+		fnBegin += printIndent(indent) + "}\n";
+
+		return fnBegin;
 	}
 
 	public override function precompileStmt(compiler:Compiler, loopCount:Int):Int {
