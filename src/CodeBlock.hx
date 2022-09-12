@@ -697,10 +697,10 @@ class CodeBlock {
 										var ret = callback(vargs);
 										if (codeStream[ip] == cast OpCode.StrToUInt) {
 											ip++;
-											vm.intStack.add(cast ret);
+											vm.intStack.add(Std.parseInt(ret));
 										} else if (codeStream[ip] == cast OpCode.StrToFlt) {
 											ip++;
-											vm.floatStack.add(cast ret);
+											vm.floatStack.add(Std.parseFloat(ret));
 										} else if (codeStream[ip] == cast OpCode.StrToNone) {
 											ip++;
 										} else vm.STR.setStringValue(cast ret);
