@@ -258,6 +258,7 @@ class Expr extends Stmt {
 @:publicFields
 class ParenthesisExpr extends Expr {
 	var expr:Expr;
+	var implicit:Bool = false;
 
 	public function new(expr:Expr) {
 		super(expr.lineNo);
@@ -265,7 +266,10 @@ class ParenthesisExpr extends Expr {
 	}
 
 	public override function print(indent:Int, isStmt:Bool):String {
-		return (isStmt ? printIndent(indent) : "") + "(" + expr.print(indent, false) + ")" + ((isStmt) ? ";\n" : "");
+		if (!implicit)
+			return (isStmt ? printIndent(indent) : "") + "(" + expr.print(indent, false) + ")" + ((isStmt) ? ";\n" : "");
+		else
+			return (isStmt ? printIndent(indent) : "") + expr.print(indent, false) + ((isStmt) ? ";\n" : "");
 	}
 
 	public override function precompile(compiler:Compiler, typeReq:TypeReq):Int {
@@ -303,8 +307,10 @@ class ReturnStmt extends Stmt {
 	}
 
 	public override function precompileStmt(compiler:Compiler, loopCount:Int):Int {
+		// if expr
+		// 	 <expr>
+		//   ToString
 		// Return
-		// <expr>?
 
 		this.addBreakCount(compiler);
 		if (expr == null)
@@ -359,12 +365,13 @@ class IfStmt extends Stmt {
 		} else {
 			ifPart += "\n";
 		}
-		var bodyPart = Stmt.printBlock(body, indent + 1) + ((body.length > 1) ? (printIndent(indent) + "}") : "");
-		if (elseBlock != null || elseStmtList) {
+		var bodyPart = Stmt.printBlock(body, indent + 1) + ((body.length > 1 || ifStmtList) ? (printIndent(indent) + "}") : "");
+		if (elseBlock != null) {
 			if (ifStmtList) {
-				bodyPart += " ";
+				bodyPart += " " + "else";
+			} else {
+				bodyPart += printIndent(indent) + "else";
 			}
-			bodyPart += printIndent(indent) + "else";
 			if (elseStmtList) {
 				bodyPart += " {\n";
 			} else {
@@ -372,11 +379,11 @@ class IfStmt extends Stmt {
 			}
 
 			if (elseBlock != null) {
-				var elsePart = Stmt.printBlock(elseBlock, indent + 1) + ((elseBlock.length > 1) ? (printIndent(indent) + "}\n") : "");
+				var elsePart = Stmt.printBlock(elseBlock, indent + 1) + ((elseBlock.length > 1 || elseStmtList) ? (printIndent(indent) + "}\n") : "");
 				bodyPart += elsePart;
 			}
 		} else {
-			if (elseStmtList) {
+			if (ifStmtList) {
 				bodyPart += "\n";
 			}
 		}
@@ -477,7 +484,7 @@ class LoopStmt extends Stmt {
 			} else {
 				sbuf.add("\n");
 			}
-			var bodyPart = Stmt.printBlock(body, indent + 1) + ((body.length > 1) ? (printIndent(indent) + "}\n") : "");
+			var bodyPart = Stmt.printBlock(body, indent + 1) + ((body.length > 1 || isStatementList) ? (printIndent(indent) + "}\n") : "");
 			sbuf.add(bodyPart);
 			return sbuf.toString();
 		} else {
@@ -489,7 +496,7 @@ class LoopStmt extends Stmt {
 			} else {
 				sbuf.add("\n");
 			}
-			var bodyPart = Stmt.printBlock(body, indent + 1) + ((body.length > 1) ? (printIndent(indent) + "}\n") : "");
+			var bodyPart = Stmt.printBlock(body, indent + 1) + ((body.length > 1 || isStatementList) ? (printIndent(indent) + "}\n") : "");
 			sbuf.add(bodyPart);
 			return sbuf.toString();
 		}

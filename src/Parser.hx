@@ -589,7 +589,11 @@ class Parser {
 					elseBody = [stmt()];
 			}
 
-			return new IfStmt(ifLine, condExpr, body, elseBody);
+			var ifstmt = new IfStmt(ifLine, condExpr, body, elseBody);
+			ifstmt.ifStmtList = bodylist;
+			ifstmt.elseStmtList = elselist;
+
+			return ifstmt;
 		} else {
 			return null;
 		}
@@ -647,7 +651,9 @@ class Parser {
 						return new SlotAssignOpExpr(expr, arrAccess, labelAccess, rexpr, nextTok);
 
 					case TokenType.PlusPlus | TokenType.MinusMinus:
-						return new ParenthesisExpr(new SlotAssignOpExpr(expr, arrAccess, labelAccess, null, nextTok));
+						var pexpr = new ParenthesisExpr(new SlotAssignOpExpr(expr, arrAccess, labelAccess, null, nextTok));
+						pexpr.implicit = true;
+						return pexpr;
 
 					case LParen:
 						if (arrAccess == null) {
@@ -704,7 +710,9 @@ class Parser {
 						return new AssignOpExpr(varExpr, rexpr, nextTok);
 
 					case TokenType.PlusPlus | TokenType.MinusMinus:
-						return new ParenthesisExpr(new AssignOpExpr(varExpr, null, nextTok));
+						var pexpr = new ParenthesisExpr(new AssignOpExpr(varExpr, null, nextTok));
+						pexpr.implicit = true;
+						return pexpr;
 
 					case TokenType.Assign:
 						var rexpr = expression();
@@ -749,7 +757,9 @@ class Parser {
 						return new AssignOpExpr(varExpr, rexpr, nextTok);
 
 					case TokenType.PlusPlus | TokenType.MinusMinus:
-						return new ParenthesisExpr(new AssignOpExpr(varExpr, null, nextTok));
+						var pexpr = new ParenthesisExpr(new AssignOpExpr(varExpr, null, nextTok));
+						pexpr.implicit = true;
+						return pexpr;
 
 					case TokenType.Assign:
 						var rexpr = expression();
@@ -1016,7 +1026,9 @@ class Parser {
 
 						case TokenType.PlusPlus | TokenType.MinusMinus:
 							advance();
-							chExpr = new ParenthesisExpr(new SlotAssignOpExpr(expr, arrAccess, labelAccess, null, nextTok));
+							var pexpr = new ParenthesisExpr(new SlotAssignOpExpr(expr, arrAccess, labelAccess, null, nextTok));
+							pexpr.implicit = true;
+							chExpr = pexpr;
 
 						case LParen:
 							advance();
@@ -1055,7 +1067,9 @@ class Parser {
 
 						case TokenType.PlusPlus | TokenType.MinusMinus:
 							advance();
-							chExpr = new ParenthesisExpr(new AssignOpExpr(varExpr, null, nextTok));
+							var pexpr = new ParenthesisExpr(new AssignOpExpr(varExpr, null, nextTok));
+							pexpr.implicit = true;
+							chExpr = pexpr;
 
 						case TokenType.Assign:
 							advance();
@@ -1181,7 +1195,9 @@ class Parser {
 
 						case TokenType.PlusPlus | TokenType.MinusMinus:
 							advance();
-							chExpr = new ParenthesisExpr(new SlotAssignOpExpr(chExpr, arrAccess, label, null, nextTok));
+							var pexpr = new ParenthesisExpr(new SlotAssignOpExpr(chExpr, arrAccess, label, null, nextTok));
+							pexpr.implicit = true;
+							chExpr = pexpr;
 
 						default:
 							chExpr = new SlotAccessExpr(chExpr, arrAccess, label);
