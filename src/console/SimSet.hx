@@ -1,5 +1,6 @@
 package console;
 
+@:keep
 class SimSet extends SimObject {
 	var objectList:Array<SimObject> = [];
 

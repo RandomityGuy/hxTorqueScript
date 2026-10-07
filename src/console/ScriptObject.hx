@@ -1,6 +1,7 @@
 package console;
 
 @:publicFields
+@:keep
 class ScriptObject extends SimObject {
 	var scriptClassName = "ScriptObject";
 

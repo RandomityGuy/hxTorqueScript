@@ -1,6 +1,7 @@
 package console;
 
 @:publicFields
+@:keep
 class ConsoleObject {
 	var className:String = "ConsoleObject";
 	var fields:Map<String, String> = [];

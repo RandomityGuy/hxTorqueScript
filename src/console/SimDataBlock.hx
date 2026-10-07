@@ -1,6 +1,7 @@
 package console;
 
 @:publicFields
+@:keep
 class SimDataBlock extends SimObject {
 	public function new() {
 		super();

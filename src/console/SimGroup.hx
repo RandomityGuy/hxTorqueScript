@@ -1,5 +1,6 @@
 package console;
 
+@:keep
 class SimGroup extends SimSet {
 	public function new() {
 		super();

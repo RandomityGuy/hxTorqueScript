@@ -3,6 +3,7 @@ package;
 import optimizer.ConstantFoldingPass;
 import expr.Expr.Stmt;
 
+@:expose
 class Optimizer {
 	var ast:Array<Stmt>;
 
@@ -10,7 +11,11 @@ class Optimizer {
 
 	public function new(ast:Array<Stmt>) {
 		this.ast = ast;
-		optimizerPasses = [new ConstantFoldingPass()];
+		optimizerPasses = [];
+	}
+
+	public function addOptimizerPass(pass:IOptimizerPass) {
+		optimizerPasses.push(pass);
 	}
 
 	public function optimize(level:Int) {

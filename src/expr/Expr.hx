@@ -18,6 +18,7 @@ typedef CaseExpr = {
 }
 
 @:publicFields
+@:expose
 class Stmt {
 	static var recursion = 0;
 
@@ -106,6 +107,7 @@ class Stmt {
 }
 
 @:publicFields
+@:expose
 class BreakStmt extends Stmt {
 	public function new(lineNo:Int) {
 		super(lineNo);
@@ -141,6 +143,7 @@ class BreakStmt extends Stmt {
 }
 
 @:publicFields
+@:expose
 class ContinueStmt extends Stmt {
 	public function new(lineNo:Int) {
 		super(lineNo);
@@ -176,6 +179,7 @@ class ContinueStmt extends Stmt {
 }
 
 @:publicFields
+@:expose
 class Expr extends Stmt {
 	public function new(lineNo:Int) {
 		super(lineNo);
@@ -256,6 +260,7 @@ class Expr extends Stmt {
 }
 
 @:publicFields
+@:expose
 class ParenthesisExpr extends Expr {
 	var expr:Expr;
 	var implicit:Bool = false;
@@ -294,6 +299,7 @@ class ParenthesisExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class ReturnStmt extends Stmt {
 	var expr:Null<Expr>;
 
@@ -338,6 +344,7 @@ class ReturnStmt extends Stmt {
 }
 
 @:publicFields
+@:expose
 class IfStmt extends Stmt {
 	var condition:Expr;
 	var body:Array<Stmt>;
@@ -453,6 +460,7 @@ class IfStmt extends Stmt {
 }
 
 @:publicFields
+@:expose
 class LoopStmt extends Stmt {
 	var condition:Expr;
 	var init:Null<Expr>;
@@ -577,6 +585,7 @@ class LoopStmt extends Stmt {
 }
 
 @:publicFields
+@:expose
 class BinaryExpr extends Expr {
 	var left:Expr;
 	var right:Expr;
@@ -591,6 +600,7 @@ class BinaryExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class FloatBinaryExpr extends BinaryExpr {
 	public function new(left:Expr, right:Expr, op:Token) {
 		super(left.lineNo);
@@ -660,6 +670,7 @@ class FloatBinaryExpr extends BinaryExpr {
 }
 
 @:publicFields
+@:expose
 class IntBinaryExpr extends BinaryExpr {
 	var subType:TypeReq;
 	var operand:OpCode;
@@ -761,6 +772,7 @@ class IntBinaryExpr extends BinaryExpr {
 }
 
 @:publicFields
+@:expose
 class StrEqExpr extends BinaryExpr {
 	public function new(left:Expr, right:Expr, op:Token) {
 		super(left.lineNo);
@@ -822,6 +834,7 @@ class StrEqExpr extends BinaryExpr {
 }
 
 @:publicFields
+@:expose
 class StrCatExpr extends BinaryExpr {
 	public function new(left:Expr, right:Expr, op:Token) {
 		super(left.lineNo);
@@ -901,6 +914,7 @@ class StrCatExpr extends BinaryExpr {
 }
 
 @:publicFields
+@:expose
 class CommaCatExpr extends BinaryExpr {
 	public function new(left:Expr, right:Expr) {
 		super(left.lineNo);
@@ -948,6 +962,7 @@ class CommaCatExpr extends BinaryExpr {
 }
 
 @:publicFields
+@:expose
 class ConditionalExpr extends Expr {
 	var condition:Expr;
 	var trueExpr:Expr;
@@ -1016,6 +1031,7 @@ class ConditionalExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class IntUnaryExpr extends Expr {
 	var expr:Expr;
 	var op:Token;
@@ -1083,6 +1099,7 @@ class IntUnaryExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class FloatUnaryExpr extends Expr {
 	var expr:Expr;
 	var op:Token;
@@ -1144,6 +1161,7 @@ enum VarType {
 }
 
 @:publicFields
+@:expose
 class VarExpr extends Expr {
 	var name:Token;
 	var arrayIndex:Null<Expr>;
@@ -1228,6 +1246,7 @@ class VarExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class IntExpr extends Expr {
 	var value:Int;
 
@@ -1284,6 +1303,7 @@ class IntExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class FloatExpr extends Expr {
 	var value:Float;
 
@@ -1340,6 +1360,7 @@ class FloatExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class StringConstExpr extends Expr {
 	var value:String;
 	var tag:Bool;
@@ -1406,6 +1427,7 @@ class StringConstExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class ConstantExpr extends Expr {
 	var name:Token;
 
@@ -1469,6 +1491,7 @@ class ConstantExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class AssignExpr extends Expr {
 	var varExpr:VarExpr;
 	var expr:Expr;
@@ -1566,6 +1589,7 @@ class AssignExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class AssignOpExpr extends Expr {
 	var varExpr:VarExpr;
 	var expr:Expr;
@@ -1707,6 +1731,7 @@ enum abstract FuncCallType(Int) {
 }
 
 @:publicFields
+@:expose
 class FuncCallExpr extends Expr {
 	var name:Token;
 	var namespace:Token;
@@ -1809,6 +1834,7 @@ class FuncCallExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class SlotAccessExpr extends Expr {
 	var objectExpr:Expr;
 	var arrayExpr:Expr;
@@ -1902,6 +1928,7 @@ class SlotAccessExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class SlotAssignExpr extends Expr {
 	var objectExpr:Expr;
 	var arrayExpr:Expr;
@@ -1989,6 +2016,7 @@ class SlotAssignExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class SlotAssignOpExpr extends Expr {
 	var objectExpr:Expr;
 	var arrayExpr:Expr;
@@ -2132,6 +2160,7 @@ class SlotAssignOpExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class ObjectDeclExpr extends Expr {
 	var className:Expr;
 	var parentObject:Token;
@@ -2281,6 +2310,7 @@ class ObjectDeclExpr extends Expr {
 }
 
 @:publicFields
+@:expose
 class FunctionDeclStmt extends Stmt {
 	var functionName:Token;
 	var packageName:Token;
