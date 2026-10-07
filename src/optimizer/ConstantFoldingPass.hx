@@ -29,12 +29,36 @@ import expr.Expr.ObjectDeclExpr;
 import expr.Expr.FunctionDeclStmt;
 import expr.Expr.Stmt;
 
+@:expose
 class ConstantFoldingPass implements IOptimizerPass {
 	public function new() {}
 
 	public function optimize(ast:Array<Stmt>) {
 		for (stmt in ast) {
 			stmt.visitStmt(this);
+		}
+	}
+
+	// Strips parens and follows folded nodes until nothing more can be unwrapped,
+	function resolveExpr(expr:Expr):Expr {
+		while (true) {
+			if (Std.isOfType(expr, ParenthesisExpr)) {
+				expr = cast(expr, ParenthesisExpr).expr;
+				continue;
+			}
+			if (Std.isOfType(expr, BinaryExpr) && cast(expr, BinaryExpr).optimized) {
+				expr = cast(expr, BinaryExpr).optimizedExpr;
+				continue;
+			}
+			if (Std.isOfType(expr, IntUnaryExpr) && cast(expr, IntUnaryExpr).optimized) {
+				expr = cast(expr, IntUnaryExpr).optimizedExpr;
+				continue;
+			}
+			if (Std.isOfType(expr, FloatUnaryExpr) && cast(expr, FloatUnaryExpr).optimized) {
+				expr = cast(expr, FloatUnaryExpr).optimizedExpr;
+				continue;
+			}
+			return expr;
 		}
 	}
 
@@ -57,35 +81,8 @@ class ConstantFoldingPass implements IOptimizerPass {
 	public function visitBinaryExpr(expr:BinaryExpr) {}
 
 	public function visitFloatBinaryExpr(expr:FloatBinaryExpr) {
-		if (Std.isOfType(expr.left, ParenthesisExpr))
-			expr.left = cast(expr.left, ParenthesisExpr).expr;
-
-		if (Std.isOfType(expr.right, ParenthesisExpr))
-			expr.right = cast(expr.right, ParenthesisExpr).expr;
-
-		if (Std.isOfType(expr.left, BinaryExpr))
-			if (cast(expr.left, BinaryExpr).optimized)
-				expr.left = cast(expr.left, BinaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, BinaryExpr))
-			if (cast(expr.right, BinaryExpr).optimized)
-				expr.right = cast(expr.right, BinaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.left, IntUnaryExpr))
-			if (cast(expr.left, IntUnaryExpr).optimized)
-				expr.left = cast(expr.left, IntUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, IntUnaryExpr))
-			if (cast(expr.right, IntUnaryExpr).optimized)
-				expr.right = cast(expr.right, IntUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.left, FloatUnaryExpr))
-			if (cast(expr.left, FloatUnaryExpr).optimized)
-				expr.left = cast(expr.left, FloatUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, FloatUnaryExpr))
-			if (cast(expr.right, FloatUnaryExpr).optimized)
-				expr.right = cast(expr.right, FloatUnaryExpr).optimizedExpr;
+		expr.left = resolveExpr(expr.left);
+		expr.right = resolveExpr(expr.right);
 
 		// Check if both left and right expr can be properly folded
 		if ((Std.isOfType(expr.left, IntExpr) || Std.isOfType(expr.left, FloatExpr) || Std.isOfType(expr.left, StringConstExpr))
@@ -124,41 +121,18 @@ class ConstantFoldingPass implements IOptimizerPass {
 					0;
 			}
 
+			// x / 0 gives inf/NaN; leave it for the runtime to produce
+			if (!Math.isFinite(result))
+				return;
+
 			expr.optimized = true;
 			expr.optimizedExpr = new FloatExpr(expr.lineNo, result);
 		}
 	}
 
 	public function visitIntBinaryExpr(expr:IntBinaryExpr) {
-		if (Std.isOfType(expr.left, ParenthesisExpr))
-			expr.left = cast(expr.left, ParenthesisExpr).expr;
-
-		if (Std.isOfType(expr.right, ParenthesisExpr))
-			expr.right = cast(expr.right, ParenthesisExpr).expr;
-
-		if (Std.isOfType(expr.left, BinaryExpr))
-			if (cast(expr.left, BinaryExpr).optimized)
-				expr.left = cast(expr.left, BinaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, BinaryExpr))
-			if (cast(expr.right, BinaryExpr).optimized)
-				expr.right = cast(expr.right, BinaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.left, IntUnaryExpr))
-			if (cast(expr.left, IntUnaryExpr).optimized)
-				expr.left = cast(expr.left, IntUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, IntUnaryExpr))
-			if (cast(expr.right, IntUnaryExpr).optimized)
-				expr.right = cast(expr.right, IntUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.left, FloatUnaryExpr))
-			if (cast(expr.left, FloatUnaryExpr).optimized)
-				expr.left = cast(expr.left, FloatUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, FloatUnaryExpr))
-			if (cast(expr.right, FloatUnaryExpr).optimized)
-				expr.right = cast(expr.right, FloatUnaryExpr).optimizedExpr;
+		expr.left = resolveExpr(expr.left);
+		expr.right = resolveExpr(expr.right);
 
 		// Check if both left and right expr can be properly folded
 		if ((Std.isOfType(expr.left, IntExpr) || Std.isOfType(expr.left, FloatExpr) || Std.isOfType(expr.left, StringConstExpr))
@@ -233,7 +207,7 @@ class ConstantFoldingPass implements IOptimizerPass {
 						lValue ^ rValue;
 
 					case TokenType.Modulus:
-						lValue % rValue;
+						rValue == 0 ? 0 : lValue % rValue; // engine yields 0 for % 0
 
 					case TokenType.BitwiseAnd:
 						lValue & rValue;
@@ -242,16 +216,16 @@ class ConstantFoldingPass implements IOptimizerPass {
 						lValue | rValue;
 
 					case TokenType.LogicalOr:
-						((lValue > 0 || rValue > 0) ? 1 : 0);
+						((lValue != 0 || rValue != 0) ? 1 : 0);
 
 					case TokenType.LogicalAnd:
-						((lValue > 0 && rValue > 0) ? 1 : 0);
+						((lValue != 0 && rValue != 0) ? 1 : 0);
 
 					case TokenType.LeftBitShift:
 						lValue << rValue;
 
 					case TokenType.RightBitShift:
-						lValue >> rValue;
+						lValue >>> rValue;
 
 					default:
 						0;
@@ -265,35 +239,8 @@ class ConstantFoldingPass implements IOptimizerPass {
 	}
 
 	public function visitStrEqExpr(expr:StrEqExpr) {
-		if (Std.isOfType(expr.left, ParenthesisExpr))
-			expr.left = cast(expr.left, ParenthesisExpr).expr;
-
-		if (Std.isOfType(expr.right, ParenthesisExpr))
-			expr.right = cast(expr.right, ParenthesisExpr).expr;
-
-		if (Std.isOfType(expr.left, BinaryExpr))
-			if (cast(expr.left, BinaryExpr).optimized)
-				expr.left = cast(expr.left, BinaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, BinaryExpr))
-			if (cast(expr.right, BinaryExpr).optimized)
-				expr.right = cast(expr.right, BinaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.left, IntUnaryExpr))
-			if (cast(expr.left, IntUnaryExpr).optimized)
-				expr.left = cast(expr.left, IntUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, IntUnaryExpr))
-			if (cast(expr.right, IntUnaryExpr).optimized)
-				expr.right = cast(expr.right, IntUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.left, FloatUnaryExpr))
-			if (cast(expr.left, FloatUnaryExpr).optimized)
-				expr.left = cast(expr.left, FloatUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, FloatUnaryExpr))
-			if (cast(expr.right, FloatUnaryExpr).optimized)
-				expr.right = cast(expr.right, FloatUnaryExpr).optimizedExpr;
+		expr.left = resolveExpr(expr.left);
+		expr.right = resolveExpr(expr.right);
 
 		// Check if both left and right expr can be properly folded
 		if ((Std.isOfType(expr.left, IntExpr) || Std.isOfType(expr.left, FloatExpr) || Std.isOfType(expr.left, StringConstExpr))
@@ -317,10 +264,10 @@ class ConstantFoldingPass implements IOptimizerPass {
 
 			var result = switch (expr.op.type) {
 				case TokenType.StringEquals:
-					lValue == rValue ? 1 : 0;
+					lValue.toLowerCase() == rValue.toLowerCase() ? 1 : 0;
 
 				case TokenType.StringNotEquals:
-					lValue != rValue ? 1 : 0;
+					lValue.toLowerCase() != rValue.toLowerCase() ? 1 : 0;
 
 				default:
 					0;
@@ -332,35 +279,8 @@ class ConstantFoldingPass implements IOptimizerPass {
 	}
 
 	public function visitStrCatExpr(expr:StrCatExpr) {
-		if (Std.isOfType(expr.left, ParenthesisExpr))
-			expr.left = cast(expr.left, ParenthesisExpr).expr;
-
-		if (Std.isOfType(expr.right, ParenthesisExpr))
-			expr.right = cast(expr.right, ParenthesisExpr).expr;
-
-		if (Std.isOfType(expr.left, BinaryExpr))
-			if (cast(expr.left, BinaryExpr).optimized)
-				expr.left = cast(expr.left, BinaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, BinaryExpr))
-			if (cast(expr.right, BinaryExpr).optimized)
-				expr.right = cast(expr.right, BinaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.left, IntUnaryExpr))
-			if (cast(expr.left, IntUnaryExpr).optimized)
-				expr.left = cast(expr.left, IntUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, IntUnaryExpr))
-			if (cast(expr.right, IntUnaryExpr).optimized)
-				expr.right = cast(expr.right, IntUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.left, FloatUnaryExpr))
-			if (cast(expr.left, FloatUnaryExpr).optimized)
-				expr.left = cast(expr.left, FloatUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.right, FloatUnaryExpr))
-			if (cast(expr.right, FloatUnaryExpr).optimized)
-				expr.right = cast(expr.right, FloatUnaryExpr).optimizedExpr;
+		expr.left = resolveExpr(expr.left);
+		expr.right = resolveExpr(expr.right);
 
 		// Check if both left and right expr can be properly folded
 		if ((Std.isOfType(expr.left, IntExpr) || Std.isOfType(expr.left, FloatExpr) || Std.isOfType(expr.left, StringConstExpr))
@@ -409,20 +329,7 @@ class ConstantFoldingPass implements IOptimizerPass {
 	public function visitConditionalExpr(expr:ConditionalExpr) {}
 
 	public function visitIntUnaryExpr(expr:IntUnaryExpr) {
-		if (Std.isOfType(expr.expr, ParenthesisExpr))
-			expr.expr = cast(expr.expr, ParenthesisExpr).expr;
-
-		if (Std.isOfType(expr.expr, BinaryExpr))
-			if (cast(expr.expr, BinaryExpr).optimized)
-				expr.expr = cast(expr.expr, BinaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.expr, IntUnaryExpr))
-			if (cast(expr.expr, IntUnaryExpr).optimized)
-				expr.expr = cast(expr.expr, IntUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.expr, FloatUnaryExpr))
-			if (cast(expr.expr, FloatUnaryExpr).optimized)
-				expr.expr = cast(expr.expr, FloatUnaryExpr).optimizedExpr;
+		expr.expr = resolveExpr(expr.expr);
 
 		if (Std.isOfType(expr.expr, IntExpr) || Std.isOfType(expr.expr, FloatExpr) || Std.isOfType(expr.expr, StringConstExpr)) {
 			var value:Float = 0;
@@ -451,20 +358,7 @@ class ConstantFoldingPass implements IOptimizerPass {
 	}
 
 	public function visitFloatUnaryExpr(expr:FloatUnaryExpr) {
-		if (Std.isOfType(expr.expr, ParenthesisExpr))
-			expr.expr = cast(expr.expr, ParenthesisExpr).expr;
-
-		if (Std.isOfType(expr.expr, BinaryExpr))
-			if (cast(expr.expr, BinaryExpr).optimized)
-				expr.expr = cast(expr.expr, BinaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.expr, IntUnaryExpr))
-			if (cast(expr.expr, IntUnaryExpr).optimized)
-				expr.expr = cast(expr.expr, IntUnaryExpr).optimizedExpr;
-
-		if (Std.isOfType(expr.expr, FloatUnaryExpr))
-			if (cast(expr.expr, FloatUnaryExpr).optimized)
-				expr.expr = cast(expr.expr, FloatUnaryExpr).optimizedExpr;
+		expr.expr = resolveExpr(expr.expr);
 
 		if (Std.isOfType(expr.expr, IntExpr) || Std.isOfType(expr.expr, FloatExpr) || Std.isOfType(expr.expr, StringConstExpr)) {
 			var value:Float = 0;
