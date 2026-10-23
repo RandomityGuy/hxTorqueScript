@@ -30,6 +30,7 @@ import expr.Expr.FunctionDeclStmt;
 import expr.Expr.Stmt;
 
 @:expose
+@:keep
 class ConstEvalPass implements IOptimizerPass {
 	var globals:Map<String, Expr> = [];
 

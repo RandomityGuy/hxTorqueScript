@@ -32,6 +32,11 @@ class Parser {
 					this.tokens.push(token);
 			};
 		}
+
+		if (this.tokens.length == 0 || this.tokens[this.tokens.length - 1].type != TokenType.Eof) {
+			var last = this.tokens.length > 0 ? this.tokens[this.tokens.length - 1] : null;
+			this.tokens.push(new Token(TokenType.Eof, "", null, last == null ? 0 : last.line, last == null ? 0 : last.position));
+		}
 	}
 
 	public function parse() {
@@ -40,11 +45,31 @@ class Parser {
 
 	function start():Array<Stmt> {
 		var decls = [];
-		var d = decl();
-		while (d[0] != null) {
-			decls = decls.concat(d);
-			d = decl();
+
+		while (!isAtEnd() && !check(TokenType.Eof)) {
+			var before = current;
+			var d = decl();
+			var added = 0;
+
+			if (d != null) {
+				for (stmt in d) {
+					if (stmt != null) {
+						decls.push(stmt);
+						added++;
+					}
+				}
+			}
+
+			if (added == 0) {
+				if (check(TokenType.Eof) || isAtEnd())
+					break;
+				throw new SyntaxError("Expected declaration", peek());
+			}
+
+			if (current == before && !check(TokenType.Eof) && !isAtEnd())
+				throw new SyntaxError("Unexpected token " + peek().type, peek());
 		}
+
 		for (err in syntaxErrors) {
 			Log.println(err.toString());
 		}
@@ -87,9 +112,9 @@ class Parser {
 
 			var decls = [];
 			var d = functionDecl();
-			d.packageName = name;
 			if (d == null)
-				throw new SyntaxError("Expected function declaration", tokens[current - 1]);
+				throw new SyntaxError("Expected function declaration", previous());
+			d.packageName = name;
 			while (d != null) {
 				decls.push(d);
 				d = functionDecl();
@@ -128,7 +153,7 @@ class Parser {
 					advance(); // Consume the comma
 					vardecl = variable();
 					if (vardecl == null)
-						throw new SyntaxError("Expected variable declaration", this.tokens[current - 1]);
+						throw new SyntaxError("Expected variable declaration", this.previous());
 				} else {
 					vardecl = null;
 				}
@@ -150,34 +175,50 @@ class Parser {
 
 	function statementList():Array<Stmt> {
 		var stmts = [];
-		try {
-			var s = stmt();
-			while (s != null) {
+
+		while (true) {
+			try {
+				var s = stmt();
+				if (s == null)
+					break;
 				stmts.push(s);
-				s = stmt();
-			}
-		} catch (err:SyntaxError) {
-			if (!panicMode) {
-				syntaxErrors.push(err);
-				panicMode = true;
-			}
-			while (!match([TokenType.Semicolon, TokenType.Eof]) && !this.isAtEnd())
+			} catch (err:SyntaxError) {
+				if (!panicMode) {
+					syntaxErrors.push(err);
+					panicMode = true;
+				}
+				while (!match([TokenType.Semicolon, TokenType.Eof]) && !this.isAtEnd())
+					advance();
 				advance();
-			advance();
-			panicMode = false;
-			return stmts.concat(statementList());
+				panicMode = false;
+			}
 		}
+
 		return stmts;
 	}
 
 	function variable():VarExpr {
-		var varName = "";
 		var varType:VarType;
 
 		var varStart = [
-			TokenType.Label, TokenType.Package, TokenType.Return, TokenType.Break, TokenType.Continue, TokenType.While, TokenType.False, TokenType.True,
-			TokenType.Function, TokenType.Else, TokenType.If, TokenType.Datablock, TokenType.Case, TokenType.SpaceConcat, TokenType.TabConcat,
-			TokenType.NewlineConcat, TokenType.Default, TokenType.New
+			TokenType.Label,
+			TokenType.Package,
+			TokenType.Return,
+			TokenType.Break,
+			TokenType.Continue,
+			TokenType.While,
+			TokenType.False,
+			TokenType.True,
+			TokenType.Function,
+			TokenType.Else,
+			TokenType.If,
+			TokenType.Datablock,
+			TokenType.Case,
+			TokenType.SpaceConcat,
+			TokenType.TabConcat,
+			TokenType.NewlineConcat,
+			TokenType.Default,
+			TokenType.New
 		];
 
 		var varMid = [TokenType.DoubleColon];
@@ -199,26 +240,27 @@ class Parser {
 			};
 
 			if (match(varStart)) {
-				varName = advance().literal;
+				var nameBuf = new StringBuf();
+				nameBuf.add(advance().literal);
 
 				while (match(varMid)) {
 					var tok = advance();
-					varName += switch (tok.type) {
+					nameBuf.add(switch (tok.type) {
 						case DoubleColon:
 							"::";
 						default:
 							tok.literal;
-					}
+					});
 
-					while (match(varEnd)) {
-						varName += advance().literal;
-					}
+					while (match(varEnd))
+						nameBuf.add(advance().literal);
 				}
 
+				var varName = nameBuf.toString();
 				var retexpr = new VarExpr(new Token(TokenType.Label, varName, varName, typetok.line, typetok.position), null, varType);
 				return retexpr;
 			} else {
-				throw new SyntaxError("Expected variable name", tokens[current - 1]);
+				throw new SyntaxError("Expected variable name", previous());
 			}
 			return null;
 		} else {
@@ -245,6 +287,13 @@ class Parser {
 		if (e == null)
 			e = ifStmt();
 		return e;
+	}
+
+	function requireStmt(message:String):Stmt {
+		var s = stmt();
+		if (s == null)
+			throw new SyntaxError(message, peek());
+		return s;
 	}
 
 	function returnStmt():ReturnStmt {
@@ -298,6 +347,8 @@ class Parser {
 
 			consume(TokenType.LParen, "Expected '(' after switch");
 			var expr = expression();
+			if (expr == null)
+				throw new SyntaxError("Expected switch expression", peek());
 			consumeSynchronize(TokenType.RParen, "Expected ')' after switch expression");
 
 			consume(TokenType.LBracket, "Expected '{' before switch body");
@@ -305,7 +356,7 @@ class Parser {
 			var cases = caseBlock();
 
 			if (cases == null)
-				throw new SyntaxError("Expected switch cases", tokens[current - 1]);
+				throw new SyntaxError("Expected switch cases", previous());
 
 			consumeSynchronize(TokenType.RBracket, "Expected '}' after switch body");
 
@@ -314,26 +365,25 @@ class Parser {
 			// ((expr || expr) || expr)
 
 			function generateCaseCheckExpr(caseData:CaseExpr) {
+				var conditions = caseData.conditions;
+				if (conditions.length == 0)
+					throw new SyntaxError("Expected case expression", peek());
+
 				var checkExpr:Expr = null;
 				if (isStringSwitch) {
-					checkExpr = new StrEqExpr(expr, caseData.conditions[0], new Token(TokenType.StringEquals, "$=", "$=", 0, 0));
-					caseData.conditions.shift();
-					while (caseData.conditions.length > 0) {
-						checkExpr = new IntBinaryExpr(checkExpr,
-							new StrEqExpr(expr, caseData.conditions.shift(), new Token(TokenType.StringEquals, "$=", "$=", 0, 0)),
+					checkExpr = new StrEqExpr(expr, conditions[0], new Token(TokenType.StringEquals, "$=", "$=", 0, 0));
+					for (i in 1...conditions.length) {
+						checkExpr = new IntBinaryExpr(checkExpr, new StrEqExpr(expr, conditions[i], new Token(TokenType.StringEquals, "$=", "$=", 0, 0)),
 							new Token(TokenType.LogicalOr, "||", "||", 0, 0));
 					}
-					return checkExpr;
 				} else {
-					checkExpr = new IntBinaryExpr(expr, caseData.conditions[0], new Token(TokenType.Equal, "==", "==", 0, 0));
-					caseData.conditions.shift();
-					while (caseData.conditions.length > 0) {
-						checkExpr = new IntBinaryExpr(checkExpr,
-							new IntBinaryExpr(expr, caseData.conditions.shift(), new Token(TokenType.Equal, "==", "==", 0, 0)),
+					checkExpr = new IntBinaryExpr(expr, conditions[0], new Token(TokenType.Equal, "==", "==", 0, 0));
+					for (i in 1...conditions.length) {
+						checkExpr = new IntBinaryExpr(checkExpr, new IntBinaryExpr(expr, conditions[i], new Token(TokenType.Equal, "==", "==", 0, 0)),
 							new Token(TokenType.LogicalOr, "||", "||", 0, 0));
 					}
-					return checkExpr;
 				}
+				return checkExpr;
 			}
 
 			var ifStmt = new IfStmt(switchLine, generateCaseCheckExpr(cases), cases.stmts, null);
@@ -428,7 +478,7 @@ class Parser {
 			var slots = [];
 			var slot = slotAssign();
 			if (slot == null)
-				throw new SyntaxError("Expected slot assignment", tokens[current - 1]);
+				throw new SyntaxError("Expected slot assignment", previous());
 
 			while (slot != null) {
 				slots.push(slot);
@@ -456,7 +506,7 @@ class Parser {
 				arrayIdx = null;
 				var arrayExpr = expression();
 				if (arrayExpr == null) {
-					throw new SyntaxError("Expected expression after '['", tokens[current - 1]);
+					throw new SyntaxError("Expected expression after '['", previous());
 				}
 				while (arrayExpr != null) {
 					if (arrayIdx == null)
@@ -476,7 +526,7 @@ class Parser {
 			consume(TokenType.Assign, "Expected '=' after slot assignment");
 			var slotExpr = expression();
 			if (slotExpr == null) {
-				throw new SyntaxError("Expected expression after '='", tokens[current - 1]);
+				throw new SyntaxError("Expected expression after '='", previous());
 			}
 			consume(TokenType.Semicolon, "Expected ';' after slot assignment");
 			return new SlotAssignExpr(null, arrayIdx, slotName, slotExpr);
@@ -487,7 +537,7 @@ class Parser {
 
 			var slotExpr = expression();
 			if (slotExpr == null) {
-				throw new SyntaxError("Expected expression after '='", tokens[current - 1]);
+				throw new SyntaxError("Expected expression after '='", previous());
 			}
 			consume(TokenType.Semicolon, "Expected ';' after slot assignment");
 			return new SlotAssignExpr(null, null, slotName, slotExpr);
@@ -516,7 +566,7 @@ class Parser {
 				consumeSynchronize(TokenType.RBracket, "Expected '}' after for loop body");
 				islist = true;
 			} else
-				body = [stmt()];
+				body = [requireStmt("Expected loop body statement")];
 
 			var loopstmt = new LoopStmt(forLine, condExpr, initExpr, iterExpr, body);
 			loopstmt.isForLoop = true;
@@ -534,6 +584,8 @@ class Parser {
 			advance();
 			consume(TokenType.LParen, "Expected '(' after 'while'");
 			var condExpr = expression();
+			if (condExpr == null)
+				throw new SyntaxError("Expected condition expression", peek());
 			consumeSynchronize(TokenType.RParen, "Expected ')' after condition in while loop");
 
 			var body = [];
@@ -544,7 +596,7 @@ class Parser {
 				consumeSynchronize(TokenType.RBracket, "Expected '}' after for loop body");
 				islist = true;
 			} else
-				body = [stmt()];
+				body = [requireStmt("Expected loop body statement")];
 
 			var loopstmt = new LoopStmt(whileLine, condExpr, null, null, body);
 			loopstmt.isStatementList = islist;
@@ -561,6 +613,8 @@ class Parser {
 			advance();
 			consume(TokenType.LParen, "Expected '(' after 'if'");
 			var condExpr = expression();
+			if (condExpr == null)
+				throw new SyntaxError("Expected condition expression", peek());
 			consumeSynchronize(TokenType.RParen, "Expected ')' after condition in if statement");
 
 			var bodylist = false;
@@ -573,7 +627,7 @@ class Parser {
 				bodylist = true;
 				consumeSynchronize(TokenType.RBracket, "Expected '}' after if statement body");
 			} else
-				body = [stmt()];
+				body = [requireStmt("Expected statement after 'if'")];
 
 			var elseBody:Array<Stmt> = null;
 			if (match([TokenType.Else])) {
@@ -586,7 +640,7 @@ class Parser {
 					elselist = true;
 					consumeSynchronize(TokenType.RBracket, "Expected '}' after else statement body");
 				} else
-					elseBody = [stmt()];
+					elseBody = [requireStmt("Expected statement after 'else'")];
 			}
 
 			var ifstmt = new IfStmt(ifLine, condExpr, body, elseBody);
@@ -612,7 +666,6 @@ class Parser {
 		var expr = expression();
 		if (expr != null) {
 			if (match([TokenType.Dot])) {
-				trace("HERE!!!");
 				advance();
 				var labelAccess = consume(TokenType.Label, "Expected label after expression");
 				var arrAccess:Expr = null;
@@ -621,7 +674,7 @@ class Parser {
 					arrAccess = null;
 					var arrExpr = expression();
 					if (arrExpr == null) {
-						throw new SyntaxError("Expected expression after '['", tokens[current - 1]);
+						throw new SyntaxError("Expected expression after '['", previous());
 					}
 					while (arrExpr != null) {
 						if (arrAccess == null)
@@ -672,7 +725,7 @@ class Parser {
 
 							return new FuncCallExpr(labelAccess, null, funcexprs, MethodCall);
 						} else {
-							throw new SyntaxError("Cannot call array methods with a dot notation accessor", tokens[current - 1]);
+							throw new SyntaxError("Cannot call array methods with a dot notation accessor", previous());
 						}
 
 					default:
@@ -687,7 +740,7 @@ class Parser {
 					arrAccess = [];
 					var arrExpr = expression();
 					if (arrExpr == null) {
-						throw new SyntaxError("Expected expression after '['", tokens[current - 1]);
+						throw new SyntaxError("Expected expression after '['", previous());
 					}
 					while (arrExpr != null) {
 						arrAccess.push(arrExpr);
@@ -734,7 +787,7 @@ class Parser {
 					arrAccess = [];
 					var arrExpr = expression();
 					if (arrExpr == null) {
-						throw new SyntaxError("Expected expression after '['", tokens[current - 1]);
+						throw new SyntaxError("Expected expression after '['", previous());
 					}
 					while (arrExpr != null) {
 						arrAccess.push(arrExpr);
@@ -932,7 +985,7 @@ class Parser {
 					advance();
 					var arrExpr = expression();
 					if (arrExpr == null)
-						throw new SyntaxError("Expected array index", tokens[current - 1]);
+						throw new SyntaxError("Expected array index", previous());
 
 					while (arrExpr != null) {
 						if (varIdx == null)
@@ -963,10 +1016,13 @@ class Parser {
 				return new ConstantExpr(label);
 			} else if (match([TokenType.Int])) {
 				var intTok = advance();
-				return new IntExpr(intTok.line, Std.parseInt(intTok.literal));
+				return new IntExpr(intTok.line, parseIntLiteral(intTok));
+			} else if (match([TokenType.HexInt])) {
+				var hexTok = advance();
+				return new IntExpr(hexTok.line, parseHexLiteral(hexTok));
 			} else if (match([TokenType.Float])) {
 				var floatTok = advance();
-				return new FloatExpr(floatTok.line, Std.parseFloat(floatTok.literal));
+				return new FloatExpr(floatTok.line, parseFloatLiteral(floatTok));
 			} else if (match([TokenType.True])) {
 				var trueLine = peek().line;
 				advance();
@@ -994,7 +1050,7 @@ class Parser {
 						arrAccess = null;
 						var arrExpr = expression();
 						if (arrExpr == null) {
-							throw new SyntaxError("Expected expression after '['", tokens[current - 1]);
+							throw new SyntaxError("Expected expression after '['", previous());
 						}
 						while (arrExpr != null) {
 							if (arrAccess == null)
@@ -1048,7 +1104,7 @@ class Parser {
 
 								chExpr = new FuncCallExpr(labelAccess, null, funcexprs, MethodCall);
 							} else {
-								throw new SyntaxError("Cannot call array methods with a dot notation accessor", tokens[current - 1]);
+								throw new SyntaxError("Cannot call array methods with a dot notation accessor", previous());
 							}
 
 						default:
@@ -1163,7 +1219,7 @@ class Parser {
 						arrAccess = null;
 						var arrExpr = expression();
 						if (arrExpr == null) {
-							throw new SyntaxError("Expected expression after '['", tokens[current - 1]);
+							throw new SyntaxError("Expected expression after '['", previous());
 						}
 						while (arrExpr != null) {
 							if (arrAccess == null)
@@ -1225,7 +1281,7 @@ class Parser {
 				var op = advance(); // Consume the operator
 				var rhs = chainExpr();
 				if (rhs == null)
-					throw new SyntaxError("Expected rhs after bitwise operator", tokens[current - 1]);
+					throw new SyntaxError("Expected rhs after bitwise operator", previous());
 
 				rhs = op.type != TokenType.Modulus ? new FloatBinaryExpr(lhs, rhs, op) : new IntBinaryExpr(lhs, rhs, op);
 
@@ -1233,7 +1289,7 @@ class Parser {
 					var op2 = advance(); // Consume the operator
 					var rhs2 = chainExpr();
 					if (rhs2 == null)
-						throw new SyntaxError("Expected rhs after bitwise operator", tokens[current - 1]);
+						throw new SyntaxError("Expected rhs after bitwise operator", previous());
 
 					rhs = op2.type != TokenType.Modulus ? new FloatBinaryExpr(rhs, rhs2, op2) : new IntBinaryExpr(rhs, rhs2, op2);
 				}
@@ -1266,14 +1322,14 @@ class Parser {
 				var op = advance(); // Consume the plus/minus operator
 				var rhs = factorExp();
 				if (rhs == null)
-					throw new SyntaxError("Expected expression after plus/minus operator", tokens[current - 1]);
+					throw new SyntaxError("Expected expression after plus/minus operator", previous());
 				rhs = new FloatBinaryExpr(lhs, rhs, op);
 
 				while (match([TokenType.Plus, TokenType.Minus])) {
 					var op2 = advance(); // Consume the plus/minus operator
 					var rhs2 = factorExp();
 					if (rhs2 == null)
-						throw new SyntaxError("Expected expression after plus/minus operator", tokens[current - 1]);
+						throw new SyntaxError("Expected expression after plus/minus operator", previous());
 					rhs = new FloatBinaryExpr(rhs, rhs2, op2);
 				}
 
@@ -1304,7 +1360,7 @@ class Parser {
 				var op = advance();
 				var rhs = termExp();
 				if (rhs == null)
-					throw new SyntaxError("Expected right hand side", tokens[current - 1]);
+					throw new SyntaxError("Expected right hand side", previous());
 
 				rhs = new IntBinaryExpr(lhs, rhs, op);
 
@@ -1312,7 +1368,7 @@ class Parser {
 					var op2 = advance();
 					var rhs2 = termExp();
 					if (rhs2 == null)
-						throw new SyntaxError("Expected right hand side", tokens[current - 1]);
+						throw new SyntaxError("Expected right hand side", previous());
 					rhs = new IntBinaryExpr(rhs, rhs2, op2);
 				}
 
@@ -1350,7 +1406,7 @@ class Parser {
 				var op = advance();
 				var rhs = bitshiftExp();
 				if (rhs == null)
-					throw new SyntaxError("Expected right hand side", tokens[current - 1]);
+					throw new SyntaxError("Expected right hand side", previous());
 				rhs = switch (op.type) {
 					case TokenType.Concat | TokenType.TabConcat | TokenType.SpaceConcat | TokenType.NewlineConcat:
 						new StrCatExpr(lhs, rhs, op);
@@ -1372,7 +1428,7 @@ class Parser {
 					var op2 = advance();
 					var rhs2 = bitshiftExp();
 					if (rhs2 == null)
-						throw new SyntaxError("Expected right hand side", tokens[current - 1]);
+						throw new SyntaxError("Expected right hand side", previous());
 					rhs = switch (op2.type) {
 						case TokenType.Concat | TokenType.TabConcat | TokenType.SpaceConcat | TokenType.NewlineConcat:
 							new StrCatExpr(rhs, rhs2, op2);
@@ -1415,7 +1471,7 @@ class Parser {
 				var op = advance();
 				var rhs = strOpExp();
 				if (rhs == null)
-					throw new SyntaxError("Expected right hand side", tokens[current - 1]);
+					throw new SyntaxError("Expected right hand side", previous());
 
 				rhs = new IntBinaryExpr(lhs, rhs, op);
 
@@ -1428,7 +1484,7 @@ class Parser {
 					var op2 = advance();
 					var rhs2 = strOpExp();
 					if (rhs2 == null)
-						throw new SyntaxError("Expected right hand side", tokens[current - 1]);
+						throw new SyntaxError("Expected right hand side", previous());
 					rhs = new IntBinaryExpr(rhs, rhs2, op2);
 				}
 
@@ -1460,7 +1516,7 @@ class Parser {
 				var op = advance();
 				var rhs = relationalExp();
 				if (rhs == null)
-					throw new SyntaxError("Expected right hand side", tokens[current - 1]);
+					throw new SyntaxError("Expected right hand side", previous());
 
 				rhs = switch (op.type) {
 					case TokenType.Equal | TokenType.NotEqual:
@@ -1474,7 +1530,7 @@ class Parser {
 					var op2 = advance();
 					var rhs2 = relationalExp();
 					if (rhs2 == null)
-						throw new SyntaxError("Expected right hand side", tokens[current - 1]);
+						throw new SyntaxError("Expected right hand side", previous());
 					rhs = switch (op.type) {
 						case TokenType.Equal | TokenType.NotEqual:
 							new IntBinaryExpr(rhs, rhs2, op2);
@@ -1510,7 +1566,7 @@ class Parser {
 				var op = advance(); // Consume the bitwise operator
 				var rhs = equalityExp();
 				if (rhs == null)
-					throw new SyntaxError("Expected expression after bitwise operator", tokens[current - 1]);
+					throw new SyntaxError("Expected expression after bitwise operator", previous());
 
 				rhs = new IntBinaryExpr(lhs, rhs, op);
 
@@ -1518,7 +1574,7 @@ class Parser {
 					var op2 = advance(); // Consume the bitwise operator
 					var rhs2 = equalityExp();
 					if (rhs2 == null)
-						throw new SyntaxError("Expected expression after bitwise operator", tokens[current - 1]);
+						throw new SyntaxError("Expected expression after bitwise operator", previous());
 
 					rhs = new IntBinaryExpr(rhs, rhs2, op2);
 				}
@@ -1550,7 +1606,7 @@ class Parser {
 				var op = advance(); // Consume the bitwise operator
 				var rhs = andExp();
 				if (rhs == null)
-					throw new SyntaxError("Expected expression after bitwise operator", tokens[current - 1]);
+					throw new SyntaxError("Expected expression after bitwise operator", previous());
 
 				rhs = new IntBinaryExpr(lhs, rhs, op);
 
@@ -1558,7 +1614,7 @@ class Parser {
 					var op2 = advance(); // Consume the bitwise operator
 					var rhs2 = andExp();
 					if (rhs2 == null)
-						throw new SyntaxError("Expected expression after bitwise operator", tokens[current - 1]);
+						throw new SyntaxError("Expected expression after bitwise operator", previous());
 
 					rhs = new IntBinaryExpr(rhs, rhs2, op2);
 				}
@@ -1590,7 +1646,7 @@ class Parser {
 				var op = advance(); // Consume the bitwise operator
 				var rhs = xorExp();
 				if (rhs == null)
-					throw new SyntaxError("Expected expression after bitwise operator", tokens[current - 1]);
+					throw new SyntaxError("Expected expression after bitwise operator", previous());
 
 				rhs = new IntBinaryExpr(lhs, rhs, op);
 
@@ -1598,7 +1654,7 @@ class Parser {
 					var op2 = advance(); // Consume the bitwise operator
 					var rhs2 = xorExp();
 					if (rhs2 == null)
-						throw new SyntaxError("Expected expression after bitwise operator", tokens[current - 1]);
+						throw new SyntaxError("Expected expression after bitwise operator", previous());
 
 					rhs = new IntBinaryExpr(rhs, rhs2, op2);
 				}
@@ -1630,7 +1686,7 @@ class Parser {
 				var op = advance();
 				var rhs = orExp();
 				if (rhs == null)
-					throw new SyntaxError("Expected right hand side", tokens[current - 1]);
+					throw new SyntaxError("Expected right hand side", previous());
 
 				rhs = new IntBinaryExpr(lhs, rhs, op);
 
@@ -1638,7 +1694,7 @@ class Parser {
 					var op2 = advance();
 					var rhs2 = orExp();
 					if (rhs2 == null)
-						throw new SyntaxError("Expected right hand side", tokens[current - 1]);
+						throw new SyntaxError("Expected right hand side", previous());
 					rhs = new IntBinaryExpr(rhs, rhs2, op2);
 				}
 
@@ -1669,11 +1725,11 @@ class Parser {
 
 				var trueExpr = expression();
 				if (trueExpr == null)
-					throw new SyntaxError("Expected true expression", tokens[current - 1]);
+					throw new SyntaxError("Expected true expression", previous());
 				consume(TokenType.Colon, "Expected : after true expression");
 				var falseExpr = expression();
 				if (falseExpr == null)
-					throw new SyntaxError("Expected false expression", tokens[current - 1]);
+					throw new SyntaxError("Expected false expression", previous());
 
 				if (lhsAssign) {
 					lhsExpr.expr = new ConditionalExpr(lhs, trueExpr, falseExpr);
@@ -1688,22 +1744,75 @@ class Parser {
 		return ternaryExp();
 	}
 
+	function parseIntLiteral(tok:Token):Int {
+		var value = Std.parseInt(tok.lexeme);
+		if (value == null)
+			throw new SyntaxError("Invalid integer literal", tok);
+
+		var intValue:Int = value;
+		if (intValue < -2147483648.0 || intValue > 2147483647.0)
+			throw new SyntaxError("Integer literal out of range", tok);
+		return intValue;
+	}
+
+	function parseHexLiteral(tok:Token):Int {
+		var literal = tok.lexeme;
+		var digits = literal.substring(2);
+		if (digits.length == 0 || digits.length > 8)
+			throw new SyntaxError("Hexadecimal literal out of range", tok);
+
+		var value:Float = 0;
+		for (i in 0...digits.length) {
+			var digit = hexDigitValue(digits.charCodeAt(i));
+			if (digit < 0)
+				throw new SyntaxError("Invalid hexadecimal literal", tok);
+			value = value * 16 + digit;
+		}
+
+		if (value > 2147483647.0)
+			value -= 4294967296.0;
+		return Std.int(value);
+	}
+
+	function parseFloatLiteral(tok:Token):Float {
+		var value = Std.parseFloat(tok.lexeme);
+		if (!Math.isFinite(value))
+			throw new SyntaxError("Float literal out of range", tok);
+		return value;
+	}
+
+	static inline function hexDigitValue(c:Int):Int {
+		if (c >= '0'.code && c <= '9'.code)
+			return c - '0'.code;
+		if (c >= 'a'.code && c <= 'f'.code)
+			return c - 'a'.code + 10;
+		if (c >= 'A'.code && c <= 'F'.code)
+			return c - 'A'.code + 10;
+		return -1;
+	}
+
 	function isAtEnd() {
 		return current >= tokens.length;
 	}
 
 	function peek() {
-		return tokens[current];
+		if (current < tokens.length)
+			return tokens[current];
+		return tokens[tokens.length - 1];
 	}
 
 	function previous() {
+		if (current <= 0)
+			return tokens[0];
+		if (current >= tokens.length)
+			return tokens[tokens.length - 1];
 		return tokens[current - 1];
 	}
 
 	function advance() {
 		if (!isAtEnd())
 			current++;
-		return tokens[current - 1];
+		return previous();
 	}
 
 	function consume(tokenType:TokenType, message:String) {
@@ -1711,7 +1820,7 @@ class Parser {
 			advance();
 			return previous();
 		}
-		throw new SyntaxError(message, tokens[current - 1]);
+		throw new SyntaxError(message, previous());
 	}
 
 	function consumeSynchronize(tokenType:TokenType, message:String) {
@@ -1720,7 +1829,7 @@ class Parser {
 			return previous();
 		}
 		if (!panicMode) {
-			this.syntaxErrors.push(new SyntaxError(message, tokens[current - 1]));
+			this.syntaxErrors.push(new SyntaxError(message, previous()));
 			panicMode = true;
 		}
 		while (!check(tokenType) && !isAtEnd())

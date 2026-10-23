@@ -30,6 +30,7 @@ import expr.Expr.FunctionDeclStmt;
 import expr.Expr.Stmt;
 
 @:expose
+@:keep
 class ConstantFoldingPass implements IOptimizerPass {
 	public function new() {}
 
