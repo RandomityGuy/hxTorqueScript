@@ -45,18 +45,90 @@ class CodeBlock {
 		this.vm = vm;
 		this.fileName = fileName;
 		opCodeLookup = [
-			0 => "FuncDecl", 1 => "CreateObject", 2 => "CreateDataBlock", 3 => "NameObject", 4 => "AddObject", 5 => "EndObject", 6 => "JmpIffNot",
-			7 => "JmpIfNot", 8 => "JmpIff", 9 => "JmpIf", 10 => "JmpIfNotNP", 11 => "JmpIfNP", 12 => "Jmp", 13 => "Return", 14 => "CmpEQ", 15 => "CmpGT",
-			16 => "CmpGE", 17 => "CmpLT", 18 => "CmpLE", 19 => "CmpNE", 20 => "Xor", 21 => "Mod", 22 => "BitAnd", 23 => "BitOr", 24 => "Not", 25 => "NotF",
-			26 => "OnesComplement", 27 => "Shr", 28 => "Shl", 29 => "And", 30 => "Or", 31 => "Add", 32 => "Sub", 33 => "Mul", 34 => "Div", 35 => "Neg",
-			36 => "SetCurVar", 37 => "SetCurVarCreate", 38 => "SetCurVarArray", 39 => "SetCurVarArrayCreate", 40 => "LoadVarUInt", 41 => "LoadVarFlt",
-			42 => "LoadVarStr", 43 => "SaveVarUInt", 44 => "SaveVarFlt", 45 => "SaveVarStr", 46 => "SetCurObject", 47 => "SetCurObjectNew",
-			48 => "SetCurField", 49 => "SetCurFieldArray", 50 => "LoadFieldUInt", 51 => "LoadFieldFlt", 52 => "LoadFieldStr", 53 => "SaveFieldUInt",
-			54 => "SaveFieldFlt", 55 => "SaveFieldStr", 56 => "StrToUInt", 57 => "StrToFlt", 58 => "StrToNone", 59 => "FltToUInt", 60 => "FltToStr",
-			61 => "FltToNone", 62 => "UIntToFlt", 63 => "UIntToStr", 64 => "UIntToNone", 65 => "LoadImmedUInt", 66 => "LoadImmedFlt", 67 => "TagToStr",
-			68 => "LoadImmedStr", 69 => "LoadImmedIdent", 70 => "CallFuncResolve", 71 => "CallFunc", 72 => "ProcessArgs", 73 => "AdvanceStr",
-			74 => "AdvanceStrAppendChar", 75 => "AdvanceStrComma", 76 => "AdvanceStrNul", 77 => "RewindStr", 78 => "TerminateRewindStr", 79 => "CompareStr",
-			80 => "Push", 81 => "PushFrame", 82 => "Break", 83 => "Invalid"
+			0 => "FuncDecl",
+			1 => "CreateObject",
+			2 => "CreateDataBlock",
+			3 => "NameObject",
+			4 => "AddObject",
+			5 => "EndObject",
+			6 => "JmpIffNot",
+			7 => "JmpIfNot",
+			8 => "JmpIff",
+			9 => "JmpIf",
+			10 => "JmpIfNotNP",
+			11 => "JmpIfNP",
+			12 => "Jmp",
+			13 => "Return",
+			14 => "CmpEQ",
+			15 => "CmpGT",
+			16 => "CmpGE",
+			17 => "CmpLT",
+			18 => "CmpLE",
+			19 => "CmpNE",
+			20 => "Xor",
+			21 => "Mod",
+			22 => "BitAnd",
+			23 => "BitOr",
+			24 => "Not",
+			25 => "NotF",
+			26 => "OnesComplement",
+			27 => "Shr",
+			28 => "Shl",
+			29 => "And",
+			30 => "Or",
+			31 => "Add",
+			32 => "Sub",
+			33 => "Mul",
+			34 => "Div",
+			35 => "Neg",
+			36 => "SetCurVar",
+			37 => "SetCurVarCreate",
+			38 => "SetCurVarArray",
+			39 => "SetCurVarArrayCreate",
+			40 => "LoadVarUInt",
+			41 => "LoadVarFlt",
+			42 => "LoadVarStr",
+			43 => "SaveVarUInt",
+			44 => "SaveVarFlt",
+			45 => "SaveVarStr",
+			46 => "SetCurObject",
+			47 => "SetCurObjectNew",
+			48 => "SetCurField",
+			49 => "SetCurFieldArray",
+			50 => "LoadFieldUInt",
+			51 => "LoadFieldFlt",
+			52 => "LoadFieldStr",
+			53 => "SaveFieldUInt",
+			54 => "SaveFieldFlt",
+			55 => "SaveFieldStr",
+			56 => "StrToUInt",
+			57 => "StrToFlt",
+			58 => "StrToNone",
+			59 => "FltToUInt",
+			60 => "FltToStr",
+			61 => "FltToNone",
+			62 => "UIntToFlt",
+			63 => "UIntToStr",
+			64 => "UIntToNone",
+			65 => "LoadImmedUInt",
+			66 => "LoadImmedFlt",
+			67 => "TagToStr",
+			68 => "LoadImmedStr",
+			69 => "LoadImmedIdent",
+			70 => "CallFuncResolve",
+			71 => "CallFunc",
+			72 => "ProcessArgs",
+			73 => "AdvanceStr",
+			74 => "AdvanceStrAppendChar",
+			75 => "AdvanceStrComma",
+			76 => "AdvanceStrNul",
+			77 => "RewindStr",
+			78 => "TerminateRewindStr",
+			79 => "CompareStr",
+			80 => "Push",
+			81 => "PushFrame",
+			82 => "Break",
+			83 => "Invalid"
 		];
 	}
 
@@ -236,12 +308,13 @@ class CodeBlock {
 					}
 					if (currentNewObject == null) {
 						if (!datablock) {
-							if (!ConsoleObjectConstructors.constructorMap.exists(callArgs[1])) {
+							var inst = ConsoleObjectConstructors.construct(callArgs[1]);
+							if (inst == null) {
 								Log.println('Unable to instantantiate non con-object class ${callArgs[1]}');
 								ip = failJump;
 								continue;
 							}
-							currentNewObject = cast ConsoleObjectConstructors.constructorMap.get(callArgs[1])();
+							currentNewObject = cast inst;
 						} else {
 							currentNewObject = new SimDataBlock();
 							currentNewObject.className = callArgs[1];

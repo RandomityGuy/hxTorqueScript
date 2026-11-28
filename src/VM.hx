@@ -786,10 +786,11 @@ class VM {
 		}
 		if (currentNewObject == null) {
 			if (!isDataBlock) {
-				if (!ConsoleObjectConstructors.constructorMap.exists(className)) {
+				var inst = ConsoleObjectConstructors.construct(className);
+				if (inst == null) {
 					Log.println('Unable to instantantiate non con-object class ${className}');
 				}
-				currentNewObject = cast ConsoleObjectConstructors.constructorMap.get(className)();
+				currentNewObject = cast inst;
 			} else {
 				currentNewObject = new SimDataBlock();
 				currentNewObject.className = className;

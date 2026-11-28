@@ -77,37 +77,19 @@ class ConsoleFunctionMacro {
 			}
 		}
 
-		var insertFunc:Field = {
-			name: "install",
-			pos: Context.currentPos(),
-			access: [APublic, AStatic],
-			kind: FFun({
-				args: [
-					{
-						name: "vm",
-						opt: false
-					}
-				],
-				expr: macro {
-					var vmObj:VM = $i{"vm"};
-					$b{vmInstallExprs}
-				}
-			})
+		var cls = macro class {
+			public static function install(vmObj:VM) {
+				$b{vmInstallExprs}
+			}
+
+			public static function gatherDocs() {
+				var docList:Array<{funcname:String, funcusage:String}> = [];
+				$b{vmDocExprs} return docList;
+			}
 		}
-		var docFunc:Field = {
-			name: "gatherDocs",
-			pos: Context.currentPos(),
-			access: [APublic, AStatic],
-			kind: FFun({
-				args: [],
-				expr: macro {
-					var docList:Array<{funcname:String, funcusage:String}> = [];
-					$b{vmDocExprs} return docList;
-				}
-			})
-		}
-		fields.push(insertFunc);
-		fields.push(docFunc);
+
+		fields = fields.concat(cls.fields);
+
 		return fields;
 	}
 }

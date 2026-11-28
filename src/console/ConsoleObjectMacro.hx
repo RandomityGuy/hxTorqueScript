@@ -3,19 +3,22 @@ package console;
 import haxe.macro.TypeTools;
 import haxe.macro.Expr.Field;
 import haxe.macro.Context;
+import haxe.macro.Expr.TypePath;
 
 class ConsoleObjectMacro {
 	public static var defClasses:Array<haxe.macro.Type.ClassType> = [];
 
 	macro static function build():Array<Field> {
-		defClasses.push(Context.getLocalClass().get());
+		var c = Context.getLocalClass().get();
+
 		var fields = Context.getBuildFields();
 
 		var vmInstallExprs = [];
 		var vmDocExprs = [];
 
-		var className = Context.getLocalClass().get().name;
-		var parentClassName = Context.getLocalClass().get().superClass;
+		var className = c.name;
+		var parentClass = c.superClass;
+		var parentClassName = parentClass != null ? parentClass.t.get().name : null;
 
 		// Console method support
 		for (field in fields) {
@@ -48,7 +51,7 @@ class ConsoleObjectMacro {
 							switch (f.ret) {
 								case TPath({name: retType}):
 									var installExpr = macro {
-										vmObj.addConsoleMethod($v{Context.getLocalClass().get().name}, $v{fnName}, $v{funUsage}, $v{minArgs}, $v{maxArgs},
+										vmObj.addConsoleMethod($v{className}, $v{fnName}, $v{funUsage}, $v{minArgs}, $v{maxArgs},
 											$i{retType + "CallbackType"}((vm, s, arr) -> $i{field.name}(vm, cast s, arr)));
 									}
 									vmInstallExprs.push(installExpr);
@@ -66,72 +69,52 @@ class ConsoleObjectMacro {
 			}
 		}
 
-		var insertFunc:Field = {
-			name: "install",
-			pos: Context.currentPos(),
-			access: [APublic, AStatic],
-			kind: FFun({
-				args: [
-					{
-						name: "vm",
-						opt: false
-					}
-				],
-				expr: macro {
-					var vmObj:VM = $i{"vm"};
-					$b{vmInstallExprs}
-				}
-			})
-		}
-		fields.push(insertFunc);
+		var p:TypePath = {
+			pack: c.pack,
+			name: c.name
+		};
 
-		var docFunc:Field = {
-			name: "gatherDocs",
-			pos: Context.currentPos(),
-			access: [APublic, AStatic],
-			kind: FFun({
-				args: [],
-				expr: macro {
-					var docList:Array<{funcname:String, funcusage:String}> = [];
-					$b{vmDocExprs} return {
-						classname: $v{className},
-						doesextends: $v{parentClassName != null},
-						extendsclass: $v{
-							parentClassName != null ? parentClassName.t.get().name : ""
-						},
-						classfuncs: docList
-					};
-				}
-			})
+		var cls = macro class {
+			@:keep
+			static function __init__() {
+				console.ConsoleObjectConstructors.register({
+					className: $v{className},
+					superClassName: $v{parentClassName},
+					constructor: () -> new $p(),
+					installFunc: (vmObj) -> install(vmObj),
+					docFunc: () -> gatherDocs()
+				});
+			}
+
+			public static function install(vmObj:VM) {
+				$b{vmInstallExprs}
+			}
+
+			public static function gatherDocs() {
+				var docList:Array<{funcname:String, funcusage:String}> = [];
+				$b{vmDocExprs} return {
+					classname: $v{className},
+					doesextends: $v{parentClassName != null},
+					extendsclass: $v{parentClassName == null ? "" : parentClassName},
+					classfuncs: docList
+				};
+			}
 		}
-		fields.push(docFunc);
+
+		fields = fields.concat(cls.fields);
 
 		if (fields.filter(x -> x.name == "getClassName").length == 0) {
-			var classNameField:Field = {
-				name: "getClassName",
-				pos: Context.currentPos(),
-				access: [APublic, AOverride],
-				kind: FFun({
-					args: [],
-					expr: macro {
-						return $v{Context.getLocalClass().get().name};
-					}
-				})
-			}
-			fields.push(classNameField);
+			var cls = macro class {
+				public override function getClassName() {
+					return $v{className};
+				}
 
-			var classNameVar:Field = {
-				name: "assignClassName",
-				pos: Context.currentPos(),
-				access: [APrivate, AOverride],
-				kind: FFun({
-					args: [],
-					expr: macro {
-						this.className = $v{Context.getLocalClass().get().name};
-					}
-				})
+				override function assignClassName() {
+					this.className = $v{className};
+				}
 			}
-			fields.push(classNameVar);
+
+			fields = fields.concat(cls.fields);
 		}
 
 		return fields;
