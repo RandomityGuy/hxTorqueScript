@@ -679,6 +679,10 @@ class CodeBlock {
 							continue;
 						}
 						nsEntry = vm.findFunction(vm.evalState.thisObject.getClassName(), fnName);
+						if (nsEntry == null) {
+							// Resolve this method from the object itself
+							nsEntry = vm.evalState.thisObject.getMethod(fnName);
+						}
 						ns = nsEntry != null ? nsEntry.namespace : null;
 					} else { // Parent Call
 						if (namespace != null) {

@@ -16,7 +16,11 @@ class ConsoleDoc {
 		var cfdocs = ConsoleFunctions.gatherDocs();
 		var mdocs = MathFunctions.gatherDocs();
 		var cdocs = ConsoleObjectConstructors.gatherDocs();
-		var doc = template.execute({confuncs: cfdocs, mathfuncs: mdocs, conclasses: cdocs});
+		var doc = template.execute({
+			confuncs: cfdocs,
+			mathfuncs: mdocs,
+			conclasses: cdocs,
+		});
 		File.saveContent(StringTools.replace(args[0], "-template", ""), doc);
 	}
 }

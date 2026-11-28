@@ -717,6 +717,15 @@ class VM {
 		}
 	}
 
+	public function registerObject(obj:SimObject) {
+		obj.assignId(nextSimId++);
+		if (!simObjects.exists(obj.name)) {
+			simObjects.set(obj.getName(), obj);
+		}
+		idMap.set(obj.id, obj);
+		obj.register(this);
+	}
+
 	#if js
 	// For JS
 	public function callFunc(namespaceName:String, funcName:String, funcArgs:Array<String>, callType:String) {

@@ -1,5 +1,7 @@
 package console;
 
+import console.Namespace.NamespaceEntry;
+
 @:publicFields
 @:keep
 class ConsoleObject {
@@ -40,6 +42,10 @@ class ConsoleObject {
 		} else {
 			this.fields.set(field, value);
 		}
+	}
+
+	public function getMethod(methodName:String):NamespaceEntry {
+		return null;
 	}
 
 	public function getClassName():String {

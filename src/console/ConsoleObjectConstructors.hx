@@ -20,6 +20,8 @@ class ConsoleObjectConstructors {
 	static var classRegistry:Map<String, ConsoleClassRegistration> = [];
 
 	public static function register(registration:ConsoleClassRegistration) {
+		if (classRegistry == null)
+			classRegistry = [];
 		classRegistry.set(registration.className, registration);
 	}
 
