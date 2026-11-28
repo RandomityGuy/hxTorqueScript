@@ -17,7 +17,7 @@ class ConsoleClassRegistration {
 
 @:publicFields
 class ConsoleObjectConstructors {
-	static var classRegistry:Map<String, ConsoleClassRegistration> = [];
+	static var classRegistry:Map<String, ConsoleClassRegistration>;
 
 	public static function register(registration:ConsoleClassRegistration) {
 		if (classRegistry == null)
