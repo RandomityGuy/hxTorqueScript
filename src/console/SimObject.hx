@@ -100,7 +100,7 @@ class SimObject extends ConsoleObject {
 	@:consoleMethod(usage = "object.isChildOfGroup(%group) - Check if object is in the specified group or subgroup of it", minArgs = 3, maxArgs = 0)
 	public static function isChildOfGroup(vm:VM, thisObj:SimObject, args:Array<String>):Bool {
 		var groupObj = vm.findObject(args[2]);
-		if (!(groupObj is SimGroup))
+		if (groupObj.getClassName() != "SimGroup")
 			return false;
 		var simGroup:SimGroup = cast groupObj;
 		var temp = thisObj.group;
