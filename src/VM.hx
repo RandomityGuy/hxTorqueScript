@@ -208,7 +208,7 @@ class StringStack {
 
 	public function getArgs(name:String) {
 		var startStack = frameOffsets[--numFrames] + 1;
-		var argCount:Int = cast Math.min(startStackSize - startStack, 20);
+		var argCount:Int = startStackSize - startStack;
 		var args = [name];
 		for (i in 0...argCount)
 			args.push(BytesExtensions.getString(buffer, startOffsets[startStack + i]));
