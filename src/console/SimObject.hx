@@ -40,6 +40,16 @@ class SimObject extends ConsoleObject {
 		return thisObj.getClassName();
 	}
 
+	@:consoleMethod(name = "getFieldValue", usage = "obj.getFieldValue() - Return the value of any field", minArgs = 3, maxArgs = 3)
+	public static function getFieldValue_method(vm:VM, thisObj:SimObject, args:Array<String>):String {
+		return thisObj.getDataField(args[2], null);
+	}
+
+	@:consoleMethod(name = "setFieldValue", usage = "obj.setFieldValue() - Set the value of any field", minArgs = 4, maxArgs = 4)
+	public static function setFieldValue_method(vm:VM, thisObj:SimObject, args:Array<String>):Void {
+		thisObj.setDataField(args[2], null, args[3]);
+	}
+
 	@:consoleMethod(usage = "obj.getId() - Get the underlying unique numeric ID of the object.", minArgs = 2, maxArgs = 2)
 	public static function getId(vm:VM, thisObj:SimObject, args:Array<String>):Int {
 		return thisObj.id;
@@ -59,6 +69,47 @@ class SimObject extends ConsoleObject {
 	static function schedule(vm:VM, thisObj:SimObject, args:Array<String>):Int {
 		var timeDelta = Std.parseInt(args[2]);
 		return vm.schedule(timeDelta, thisObj, args.slice(3));
+	}
+
+	@:consoleMethod(usage = "object.call(%method, [%args]*) - Dynamically call a method by name", minArgs = 3, maxArgs = 0)
+	public static function call(vm:VM, thisObj:SimObject, args:Array<String>):String {
+		return vm.callFunction(thisObj, args.slice(2));
+	}
+
+	@:consoleMethod(usage = "object.isMemberOfClass(%className) - Returns true of object is of the specified class or subclass of the specified class",
+		minArgs = 3, maxArgs = 3)
+	public static function isMemberOfClass(vm:VM, thisObj:SimObject, args:Array<String>):Bool {
+		var classObj = Type.resolveClass(args[2]);
+		if (classObj == null)
+			return false;
+		var current:Class<Dynamic> = Type.getClass(thisObj);
+		while (current != null) {
+			if (current == classObj) {
+				return true;
+			}
+			current = Type.getSuperClass(current);
+		}
+		return false;
+	}
+
+	@:consoleMethod(usage = "object.isMethod(%method) - Check if a method exists for this object", minArgs = 3, maxArgs = 0)
+	public static function isMethod(vm:VM, thisObj:SimObject, args:Array<String>):Bool {
+		return thisObj.getMethod(args[2]) != null;
+	}
+
+	@:consoleMethod(usage = "object.isChildOfGroup(%group) - Check if object is in the specified group or subgroup of it", minArgs = 3, maxArgs = 0)
+	public static function isChildOfGroup(vm:VM, thisObj:SimObject, args:Array<String>):Bool {
+		var groupObj = vm.findObject(args[2]);
+		if (!(groupObj is SimGroup))
+			return false;
+		var simGroup:SimGroup = cast groupObj;
+		var temp = thisObj.group;
+		while (temp != null) {
+			if (temp == simGroup)
+				return true;
+			temp = temp.group;
+		}
+		return false;
 	}
 
 	public function deleteObject() {

@@ -17,6 +17,7 @@ class ConsoleFunctions {
 	// JS Interop
 	@:consoleFunction(usage = "js(ident) - Gets a handle to a javascript object of given ident", minArgs = 2, maxArgs = 2)
 	static function js(vm:VM, thisObj:SimObject, args:Array<String>):String {
+		#if js
 		var obj = vm.findObject(args[1]);
 		if (obj != null) {
 			return '${obj.id}';
@@ -31,6 +32,9 @@ class ConsoleFunctions {
 		if (obj == null)
 			return '-1';
 		return JSObject.fromJSObject(vm, obj);
+		#else
+		return '-1';
+		#end
 	}
 
 	// Sim Functions
@@ -495,6 +499,11 @@ class ConsoleFunctions {
 
 	// Metascripting
 
+	@:consoleFunction(usage = "call(funcName, args..) - Call a function at runtime", minArgs = 2, maxArgs = 0)
+	static function call(vm:VM, thisObj:SimObject, args:Array<String>):String {
+		return vm.callFunction(null, args.slice(1));
+	}
+
 	@:consoleFunction(usage = "compile(fileName) - Compile a file to bytecode.", minArgs = 2, maxArgs = 2)
 	static function compile(vm:VM, thisObj:SimObject, args:Array<String>):Bool {
 		var f = args[1];
@@ -567,6 +576,11 @@ class ConsoleFunctions {
 	static function trace_function(vm:VM, thisObj:SimObject, args:Array<String>):Void {
 		vm.traceOn = Std.parseInt(args[1]) > 0;
 		Log.println('Console trace is ${vm.traceOn ? "on" : "off"}.');
+	}
+
+	@:consoleFunction(usage = "isFunction(%funcName) - Check if function exists.", minArgs = 2, maxArgs = 2)
+	static function isFunction(vm:VM, thisObj:SimObject, args:Array<String>):Bool {
+		return vm.findFunction(null, args[1]) != null;
 	}
 
 	// FileSystem

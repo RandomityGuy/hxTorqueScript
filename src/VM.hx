@@ -704,17 +704,21 @@ class VM {
 
 			if (func == null) {
 				Log.println('${args[0]}: Unknown command.');
+				return "";
 			}
-			execute(func, args);
+			return execute(func, args);
 		} else {
 			var func = findFunction(simObject.getClassName(), args[0]);
 
 			if (func != null) {
 				var save = evalState.thisObject;
 				evalState.thisObject = simObject;
-				execute(func, args);
+				var retValue = execute(func, args);
 				// Execute
 				evalState.thisObject = save;
+				return retValue;
+			} else {
+				return "";
 			}
 		}
 	}

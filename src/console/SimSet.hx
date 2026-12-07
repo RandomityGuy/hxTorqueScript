@@ -94,6 +94,19 @@ class SimSet extends SimObject {
 		thisObj.objectList.push(findObj);
 	}
 
+	@:consoleMethod(usage = "set.callOnChildren(%method, [%args]*) - Call a method on all objects contained in the set, recursively", minArgs = 3, maxArgs = 0)
+	public static function callOnChildren(vm:VM, thisObj:SimSet, args:Array<String>):Void {
+		var argSlice = args.slice(2);
+		for (child in thisObj.objectList) {
+			if (child.getMethod(argSlice[0]) != null)
+				vm.callFunction(child, argSlice);
+			if (child is SimSet) {
+				var ss:SimSet = cast child;
+				SimSet.callOnChildren(vm, ss, args);
+			}
+		}
+	}
+
 	public function addObject(obj:SimObject) {
 		if (!objectList.contains(obj))
 			objectList.push(obj);
