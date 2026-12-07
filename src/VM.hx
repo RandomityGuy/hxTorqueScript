@@ -631,6 +631,8 @@ class VM {
 	}
 
 	public function findObject(name:String) {
+		if (name == "")
+			return null;
 		return simObjects.exists(name) ? simObjects.get(name) : (idMap.exists(Std.parseInt(name)) ? idMap.get(Std.parseInt(name)) : null);
 	}
 
