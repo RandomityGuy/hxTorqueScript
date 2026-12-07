@@ -41,6 +41,8 @@ class JSObject extends SimObject {
 	static function fromJSObject(vm:VM, obj:Dynamic):String {
 		if (obj is String)
 			return obj;
+		if (obj is Bool)
+			return obj ? "1" : "0";
 		if (obj is js.lib.Object) {
 			// Check if we have already bound this object, so we can reuse it
 			var dyn:Dynamic = cast obj;
@@ -118,12 +120,9 @@ class JSObject extends SimObject {
 		if (args.length == 0) {
 			obj = js.lib.Object.create({});
 		} else {
-			// The first argument is the name of the object we want to find
-			var varName = args[0];
-			var wnd:haxe.DynamicAccess<Dynamic> = cast js.Browser.window;
-			obj = wnd[varName];
-			if (obj == null)
-				return false;
+			// The first argument is the class name
+			var className = js.Lib.eval(args[0]);
+			obj = js.Syntax.construct(className, args.slice(1));
 		}
 		this.bindToNativeObject();
 		return super.processArguments(args);

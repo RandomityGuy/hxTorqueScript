@@ -9,26 +9,28 @@ import sys.FileSystem;
 #if js
 import js.lib.Date;
 import js.Lib;
+import js.Browser;
 #end
 
 @:build(console.ConsoleFunctionMacro.build())
 class ConsoleFunctions {
 	// JS Interop
 	@:consoleFunction(usage = "js(ident) - Gets a handle to a javascript object of given ident", minArgs = 2, maxArgs = 2)
-	static function js(vm:VM, thisObj:SimObject, args:Array<String>):Int {
+	static function js(vm:VM, thisObj:SimObject, args:Array<String>):String {
 		var obj = vm.findObject(args[1]);
 		if (obj != null) {
-			return obj.id;
+			return '${obj.id}';
 		}
 		// Instantiate this js object
 		var jsobj = new JSObject();
-		var ret = jsobj.processArguments([args[1]]);
-		if (!ret)
-			return -1;
-		jsobj.name = args[1];
 
-		vm.registerObject(jsobj);
-		return jsobj.id;
+		// The second argument is the name of the object we want to find
+		var varName = args[1];
+		var wnd:haxe.DynamicAccess<Dynamic> = cast Browser.window;
+		obj = wnd[varName];
+		if (obj == null)
+			return '-1';
+		return JSObject.fromJSObject(vm, obj);
 	}
 
 	// Sim Functions
