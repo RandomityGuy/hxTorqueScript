@@ -7,9 +7,25 @@ import VM.Variable;
 @:keep
 class JSObject extends SimObject {
 	var obj:js.lib.Object;
+	var tempFields:Map<String, String> = [];
+	var tempArrayFields:Map<String, Map<String, String>> = [];
 
 	public function new() {
 		super();
+	}
+
+	public override function register(vm:VM) {
+		super.register(vm);
+		for (key => value in tempFields) {
+			setDataField(key, null, value);
+		}
+		tempFields.clear();
+		for (akey => avalue in tempArrayFields) {
+			for (key => value in avalue) {
+				setDataField(akey, key, value);
+			}
+		}
+		tempArrayFields.clear();
 	}
 
 	static function toJSObject(vm:VM, obj:String):Dynamic {
@@ -53,11 +69,21 @@ class JSObject extends SimObject {
 
 	public override function setDataField(field:String, arrayIdx:String, value:String) {
 		if (arrayIdx == null) {
-			var dyn:haxe.DynamicAccess<Dynamic> = cast obj;
-			dyn[field] = toJSObject(vm, value);
+			if (vm == null) {
+				tempFields[field] = value;
+			} else {
+				var dyn:haxe.DynamicAccess<Dynamic> = cast obj;
+				dyn[field] = toJSObject(vm, value);
+			}
 		} else {
-			var dyn:haxe.DynamicAccess<Dynamic> = js.Syntax.field(obj, field);
-			dyn[arrayIdx] = toJSObject(vm, value);
+			if (vm == null) {
+				if (!tempArrayFields.exists(field))
+					tempArrayFields.set(field, []);
+				tempArrayFields[field][arrayIdx] = value;
+			} else {
+				var dyn:haxe.DynamicAccess<Dynamic> = js.Syntax.field(obj, field);
+				dyn[arrayIdx] = toJSObject(vm, value);
+			}
 		}
 	}
 
@@ -89,14 +115,16 @@ class JSObject extends SimObject {
 	}
 
 	public override function processArguments(args:Array<String>):Bool {
-		if (args.length == 0)
-			return false;
-		// The first argument is the name of the object we want to find
-		var varName = args[0];
-		var wnd:haxe.DynamicAccess<Dynamic> = cast js.Browser.window;
-		obj = wnd[varName];
-		if (obj == null)
-			return false;
+		if (args.length == 0) {
+			obj = js.lib.Object.create({});
+		} else {
+			// The first argument is the name of the object we want to find
+			var varName = args[0];
+			var wnd:haxe.DynamicAccess<Dynamic> = cast js.Browser.window;
+			obj = wnd[varName];
+			if (obj == null)
+				return false;
+		}
 		this.bindToNativeObject();
 		return super.processArguments(args);
 	}

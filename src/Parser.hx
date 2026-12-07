@@ -883,6 +883,7 @@ class Parser {
 				}
 
 				if (match([TokenType.Comma])) {
+					advance();
 					objArgs = [];
 					var objArg = expression();
 					while (objArg != null) {

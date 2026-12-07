@@ -331,12 +331,10 @@ class CodeBlock {
 						if (callArgs.length > 2) {
 							currentNewObject.name = callArgs[2];
 						}
-						if (callArgs.length > 3) {
-							if (!currentNewObject.processArguments(callArgs.slice(3))) {
-								currentNewObject = null;
-								ip = failJump;
-								continue;
-							}
+						if (!currentNewObject.processArguments(callArgs.slice(3))) {
+							currentNewObject = null;
+							ip = failJump;
+							continue;
 						}
 					}
 					ip += 3;
